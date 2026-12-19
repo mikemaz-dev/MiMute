@@ -28,6 +28,7 @@
     <a href="#engineering--architecture">Architecture</a> •
     <a href="#safety-model">Safety Model</a> •
     <a href="#download--quick-start">Download</a> •
+    <a href="#faq">FAQ</a> •
     <a href="#build-from-source">Build</a>
   </p>
 
@@ -245,6 +246,25 @@ python -m venv .venv
 # Build portable single-file MiMute.exe
 .venv\Scripts\pyinstaller --noconfirm MiMute.spec
 ```
+
+---
+
+## FAQ
+
+### How do I disable or mute "Power On", "Power Off", and "Bluetooth Connected" voice prompts on Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB` / `QBH4195GL`)?
+Download **MiMute** for macOS or Windows from [Releases](https://github.com/mikemaz-dev/MiMute/releases/latest), connect your powered-off speaker over USB-C while holding **Volume Down (`−`)** to enter ADFU mode, take a 2-pass stock backup, pick **Complete Silence** or **Soft JBL Chime** on the *Sound* tab, and click **Flash & Verify**. No disassembly or soldering is required.
+
+### How can I extend or disable the 9-minute auto power-off timer on Xiaomi `MDZ-36-DB`?
+Open the **Settings (`⌘4`)** tab in MiMute after taking a backup. MiMute patches `CONFIG.BIN` in place so you can increase both the idle auto-off timer and Bluetooth wait-pair timer from the factory **9 minutes** up to **120 minutes**.
+
+### Can I change the Bluetooth name or startup volume of the Xiaomi 16W speaker?
+Yes. In MiMute's **Settings** tab, you can set a custom ASCII Bluetooth device name (up to 26 characters), default power-on volume (`0–31`), reset-on-boot behavior, and maximum startup volume cap. After renaming, choose *Forget This Device* on your Mac/phone and re-pair by holding the speaker's Bluetooth button for 3 seconds.
+
+### Can this brick my speaker, and can I restore factory firmware?
+The Actions `ATS2819` 32 KiB Boot ROM is mask-ROM stored in silicon and cannot be overwritten. MiMute locks flashing until a SHA-256 verified 2-pass backup of your exact unit is saved, runs a read-only dry-run preflight, and verifies every written byte through hardware cache. You can restore your factory backup at any time from the **Recovery (`⌘7`)** tab.
+
+### Есть ли русский интерфейс? (Russian / 4PDA)
+Да — в MiMute встроен мгновенный переключатель **RU / EN**. Программа позволяет без разборки по USB-C убрать голосовые оповещения («Power On», «Power Off», «Bluetooth Connected», «Battery Low») на колонке **Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB`)**, поставить мягкий звук включения или полную тишину, увеличить таймер автовыключения с 9 до 120 минут, изменить имя Bluetooth и в любой момент откатиться на оригинальный бэкап.
 
 ---
 
