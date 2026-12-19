@@ -1,0 +1,820 @@
+"""High-level verified firmware operations: backup, inspect, extract, build (TTS + CONFIG), dry-run, flash+verify."""
+import hashlib
+import math
+import os
+import shutil
+import struct
+import subprocess
+import time
+import wave
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, List, Optional, Tuple
+
+from core.config_ops import SpeakerConfig, parse_speaker_config, patch_config_bin
+from core.paths import backups_dir, builds_dir, presets_dir
+from core.sdk_bootstrap import EXPECTED_SHA256, loader_path
+from core.usb_transport import (
+    AdfuClient, FWSC_INIT, LOADER_ADDR, MD25D80_CTL_DUAL_SPI, MD25D80_JEDEC,
+    MD25D80_SPICLK, USB_CHUNK, XIP_STUB, XIP_VIRT,
+    build_xip_init_stub, ck2, ck4, read_xip_range, run_hwsc, start_adfus,
+)
+
+MBREC_END = 0x0400
+BREC_OFF = 0x0FC0
+TTS_NAME = b"TTS_RC  LIB"
+CFG_NAME = b"CONFIG  BIN"
+FRAME_SIZE = 72
+AUDIO_START = 0x400
+
+# Xiaomi MDZ-36-DB L1 (odd) TTS slots: slot = 2 * pid + 1
+SLOT_BT_CONNECTED = 5     # PID 2
+SLOT_BATT_LOW = 35        # PID 17
+SLOT_POWER_ON = 39        # PID 19
+SLOT_POWER_OFF = 41       # PID 20
+SLOTS_DIGITS = set(range(45, 64, 2))  # PIDs 22..31 ("0".."9")
+SLOTS_PURE_BEEPS = {87, 89, 95}       # PIDs 43, 44, 47
+SILENCE_SLOT = 97                     # PID 48 (stock silent clip)
+
+BREC_OFF_SITES = (0xBFC2F534, 0xBFC2F556, 0xBFC2F5D6)
+SEED_SEL_SITE = 0xBFC2C308
+CSW_TIMEOUT_MS = 120000
+
+PID_LABELS = {
+    1: "bt_pairing", 2: "bt_connected", 17: "battery_low", 19: "power_on",
+    20: "power_off", 22: "digit_0", 23: "digit_1", 24: "digit_2", 25: "digit_3",
+    26: "digit_4", 27: "digit_5", 28: "digit_6", 29: "digit_7", 30: "digit_8",
+    31: "digit_9", 38: "searching", 41: "tws_left", 42: "tws_right",
+    43: "beep_a", 44: "beep_b", 45: "eq_normal", 46: "eq_deep_bass",
+    47: "chime_melody", 48: "stock_silence", 49: "battery_is",
+    50: "10pct", 51: "20pct", 52: "30pct", 53: "40pct", 54: "50pct",
+    55: "60pct", 56: "70pct", 57: "80pct", 58: "90pct", 59: "100pct",
+    60: "temp_high", 61: "temp_low",
+}
+
+
+@dataclass
+class BackupInfo:
+    path: Path
+    sha256: str
+    size: int
+    fw_version: str
+    sdk_version: str
+    lfi_base: int
+    file_count: int
+
+
+@dataclass
+class LfiFileEntry:
+    name: str
+    offset: int
+    length: int
+    ok: bool
+
+
+@dataclass
+class FirmwareReport:
+    info: BackupInfo
+    config: Optional[SpeakerConfig]
+    files: List[LfiFileEntry]
+    tts_active_slots: int
+    is_already_patched: bool
+
+
+@dataclass
+class SoundOptions:
+    poweron_preset: str = "soft_jbl"     # soft_jbl | warm_drop | silent | custom
+    poweron_db: int = -21                # -30 .. -12 dBFS
+    custom_audio: Optional[Path] = None
+    poweroff_mode: str = "silent"        # silent | soft
+    bt_conn_mode: str = "silent"         # silent | soft
+    batt_low_mode: str = "silent"        # silent | soft
+    keep_digits: bool = False
+    keep_beeps: bool = False
+
+
+@dataclass
+class DryRunResult:
+    jedec_hex: str
+    flash_kb: int
+    fwsc_status: int
+    capacity_kb: int
+
+
+@dataclass
+class FlashResult:
+    passed: bool
+    elapsed_sec: float
+    mbrec_ok: bool
+    lfi_ok: bool
+    brec_ok: bool
+    brec_diffs: int
+
+
+def _find_lfi_file(img: bytes, lfi_base: int, target_83: bytes) -> Optional[Tuple[int, int, bytes]]:
+    i = 0
+    while True:
+        e = img[lfi_base + 512 + 32 * i : lfi_base + 512 + 32 * (i + 1)]
+        if len(e) < 32 or e[:11] == b"\x00" * 11:
+            return None
+        if e[:11] == target_83:
+            off, ln = struct.unpack_from("<II", e, 16)
+            return off, ln, img[lfi_base + off : lfi_base + off + ln]
+        i += 1
+
+
+def inspect_logical_image(path: Path) -> BackupInfo:
+    img = path.read_bytes()
+    lfi_base = img.find(b"\x55\xaa\xf0\x0f")
+    if lfi_base < 0:
+        raise ValueError("Not a valid ATS2819 logical image (LFI magic missing).")
+    mbrec = img[:MBREC_END]
+    if len(mbrec) != 0x400 or mbrec[2] != 0x5A:
+        raise ValueError("Invalid MBREC header.")
+    if struct.unpack_from("<H", mbrec, 0)[0] != (ck2(mbrec[2:]) + 0x1234) & 0xFFFF:
+        raise ValueError("MBREC checksum mismatch.")
+
+    brec = img[BREC_OFF:lfi_base]
+    all_size = struct.unpack_from("<I", brec, 8)[0]
+    if all_size != len(brec):
+        raise ValueError(f"BREC size mismatch: 0x{all_size:x} vs 0x{len(brec):x}")
+    if struct.unpack_from("<H", brec, 2)[0] != ck2(brec[4:0x80]):
+        raise ValueError("BREC header checksum mismatch.")
+    if struct.unpack_from("<H", brec, 0)[0] != (ck2(brec[2:all_size]) + 0x1234) & 0xFFFF:
+        raise ValueError("BREC overall checksum mismatch.")
+
+    head = img[lfi_base:lfi_base + 512]
+    if struct.unpack_from("<H", head, 510)[0] != ck2(head[:510]):
+        raise ValueError("LFI header checksum mismatch.")
+
+    sdk_ver = head[4:8].decode("latin1", "replace").strip("\x00")
+    fw_ver = head[8:12].decode("latin1", "replace").strip("\x00")
+
+    dir_ck = 0
+    i = 0
+    while True:
+        e = img[lfi_base + 512 + 32 * i : lfi_base + 512 + 32 * (i + 1)]
+        if len(e) < 32 or e[:11] == b"\x00" * 11:
+            break
+        off, ln, _, stored = struct.unpack_from("<IIII", e, 16)
+        blob = img[lfi_base + off : lfi_base + off + ln]
+        if ck4(blob) != stored:
+            raise ValueError(f"LFI file checksum mismatch at entry {i}")
+        dir_ck = (dir_ck + ck4(e)) & 0xFFFFFFFF
+        i += 1
+
+    if dir_ck != struct.unpack_from("<I", head, 16)[0]:
+        raise ValueError("LFI directory checksum mismatch.")
+
+    return BackupInfo(
+        path=path,
+        sha256=hashlib.sha256(img).hexdigest(),
+        size=len(img),
+        fw_version=fw_ver,
+        sdk_version=sdk_ver,
+        lfi_base=lfi_base,
+        file_count=i,
+    )
+
+
+def inspect_firmware_details(path: Path) -> FirmwareReport:
+    """Full passport: BackupInfo + SpeakerConfig + 43 LFI file entries + TTS status."""
+    info = inspect_logical_image(path)
+    img = path.read_bytes()
+    lfi_base = info.lfi_base
+
+    files = []
+    i = 0
+    while True:
+        e = img[lfi_base + 512 + 32 * i : lfi_base + 512 + 32 * (i + 1)]
+        if len(e) < 32 or e[:11] == b"\x00" * 11:
+            break
+        stem = e[:8].decode("latin1").strip()
+        ext = e[8:11].decode("latin1").strip()
+        fname = f"{stem}.{ext}" if ext else stem
+        off, ln, _, stored = struct.unpack_from("<IIII", e, 16)
+        ok = ck4(img[lfi_base + off : lfi_base + off + ln]) == stored
+        files.append(LfiFileEntry(fname, off, ln, ok))
+        i += 1
+
+    cfg_found = _find_lfi_file(img, lfi_base, CFG_NAME)
+    cfg = parse_speaker_config(cfg_found[2]) if cfg_found else None
+
+    tts_found = _find_lfi_file(img, lfi_base, TTS_NAME)
+    active_slots = 0
+    already_patched = False
+    if tts_found:
+        tts = tts_found[2]
+        for slot in range(0, (AUDIO_START - 16) // 8):
+            _, w1 = struct.unpack_from("<II", tts, 16 + slot * 8)
+            if (w1 & 0xFFFFF) > 0:
+                active_slots += 1
+        _, w1_sil = struct.unpack_from("<II", tts, 16 + SILENCE_SLOT * 8)
+        if (w1_sil & 0xFFFFF) == 4 * FRAME_SIZE:
+            already_patched = True
+
+    return FirmwareReport(info, cfg, files, active_slots, already_patched)
+
+
+def extract_all_tts_clips(backup_path: Path, out_dir: Path) -> int:
+    """Decompress all Actions v2 TTS_RC.LIB audio clips to MP3 (and WAV on macOS)."""
+    info = inspect_logical_image(backup_path)
+    img = backup_path.read_bytes()
+    found = _find_lfi_file(img, info.lfi_base, TTS_NAME)
+    if not found:
+        raise RuntimeError("TTS_RC.LIB not found in image.")
+    tts = found[2]
+    mp3_dir = out_dir / "mp3"
+    mp3_dir.mkdir(parents=True, exist_ok=True)
+    has_af = bool(shutil.which("afconvert"))
+    wav_dir = out_dir / "wav"
+    if has_af:
+        wav_dir.mkdir(parents=True, exist_ok=True)
+
+    count = 0
+    for slot in range(0, (AUDIO_START - 16) // 8):
+        off, w1 = struct.unpack_from("<II", tts, 16 + slot * 8)
+        ln, tz = w1 & 0xFFFFF, w1 >> 20
+        if ln == 0:
+            continue
+        blob = tts[off:off + ln]
+        split = ln - tz
+        out = bytearray(blob[:split])
+        pos = split
+        while pos < ln:
+            hdr4 = blob[pos:pos + 4]
+            nz, zc = blob[pos + 4], blob[pos + 5]
+            out += hdr4 + blob[pos + 6 : pos + 2 + nz] + bytes(zc)
+            pos += 2 + nz
+        pid, _ = divmod(slot, 2)
+        lbl = PID_LABELS.get(pid, f"id_{pid}")
+        stem = f"{pid:02d}_{lbl}"
+        mp3_p = mp3_dir / f"{stem}.mp3"
+        mp3_p.write_bytes(bytes(out))
+        if has_af:
+            subprocess.run(
+                ["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(mp3_p), str(wav_dir / f"{stem}.wav")],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        count += 1
+    return count
+
+
+def find_existing_backup() -> Optional[BackupInfo]:
+    d = backups_dir()
+    for p in sorted(d.glob("*.bin"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            return inspect_logical_image(p)
+        except Exception:
+            continue
+    return None
+
+
+def dump_stock_backup(
+    wait_sec: float = 180.0,
+    on_progress: Optional[Callable[[int, str], None]] = None,
+    on_log: Optional[Callable[[str], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> BackupInfo:
+    log = on_log or (lambda _: None)
+    prog = on_progress or (lambda *_: None)
+
+    prog(2, "Waiting for speaker in ADFU mode…")
+    with AdfuClient.open_with_wait(wait_sec, cancel_check=cancel_check, on_log=log) as adfu:
+        prog(8, "Starting ADFUS service agent…")
+        start_adfus(adfu, on_log=log)
+
+        prog(14, "Identifying SPI NOR flash chip…")
+        chip = run_hwsc(adfu)
+        flash_size = 1 << chip[2]
+        crc_end = ((flash_size - 0x10000) // 66) * 64
+        log(f"Detected NOR flash JEDEC ID: {chip.hex(' ')} ({flash_size // 1024} KiB, CRC end 0x{crc_end:x})")
+
+        prog(18, "Initializing Dual-SPI hardware cache…")
+        modes = [
+            ("Dual-SPI (MD25D80)", MD25D80_CTL_DUAL_SPI, MD25D80_SPICLK),
+            ("Quad-SPI (GD25Q16)", 0x00361838, 0x40),
+            ("1-wire ROM", 0x0018120A, 0xC0),
+        ]
+        matched = None
+        for label, ctl, clk in modes:
+            stub = build_xip_init_stub(0, crc_end, final_ctl=ctl, spiclk=clk)
+            adfu.write_ram(XIP_STUB, stub)
+            adfu.call(XIP_STUB)
+            probe = adfu.read_ram(XIP_VIRT, 0x5000)
+            mbrec_ok = struct.unpack_from("<H", probe, 0)[0] == (ck2(probe[2:0x400]) + 0x1234) & 0xFFFF
+            lfi_off = probe.find(b"\x55\xaa\xf0\x0f")
+            log(f"  Probe {label}: mbrec_ok={mbrec_ok}, lfi={hex(lfi_off) if lfi_off >= 0 else 'none'}")
+            if mbrec_ok and lfi_off >= 0:
+                matched = label
+                break
+        if not matched:
+            raise RuntimeError("Could not decode MBREC + LFI through hardware cache.")
+
+        passes = []
+        for idx in (1, 2):
+            base_p = 20 if idx == 1 else 58
+            log(f"Reading full logical flash (Pass {idx}/2)…")
+            data = read_xip_range(
+                adfu,
+                crc_end,
+                on_progress=lambda cur, tot, bp=base_p, ix=idx: prog(
+                    int(bp + (cur / tot) * 36), f"Pass {ix}/2 — {cur // 1024} / {tot // 1024} KiB"
+                ),
+            )
+            sha = hashlib.sha256(data).hexdigest()
+            log(f"  Pass {idx}/2 SHA-256: {sha}")
+            passes.append((data, sha))
+
+        if passes[0][0] != passes[1][0]:
+            raise RuntimeError("Pass 1 and Pass 2 mismatch! Backup aborted.")
+
+        prog(96, "Validating all firmware checksums…")
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        out_path = backups_dir() / f"mdz36db_backup_{ts}.bin"
+        out_path.write_bytes(passes[0][0])
+        info = inspect_logical_image(out_path)
+        os.chmod(out_path, 0o444)
+        sha_path = out_path.with_suffix(".bin.sha256")
+        sha_path.write_text(f"{info.sha256}  {out_path.name}\n")
+        os.chmod(sha_path, 0o444)
+
+        log(f"Verified backup saved (FW v{info.fw_version}, {info.file_count} files): {out_path}")
+        prog(100, f"Backup verified (FW v{info.fw_version})")
+        return info
+
+
+def _check_mp3_frames(data: bytes, label: str):
+    if not data or len(data) % FRAME_SIZE != 0:
+        raise ValueError(f"{label}: {len(data)} B is not a multiple of {FRAME_SIZE}-byte frames")
+    for off in range(0, len(data), FRAME_SIZE):
+        h = data[off:off + 4]
+        if h[0] != 0xFF or (h[1] & 0xFE) != 0xF2 or (h[3] >> 6) != 3:
+            raise ValueError(f"{label}: invalid MP3 frame header {h.hex()} at {off}")
+
+
+def _strip_mp3_tags(data: bytes) -> bytes:
+    if data[:3] == b"ID3":
+        size = ((data[6] & 0x7F) << 21) | ((data[7] & 0x7F) << 14) | ((data[8] & 0x7F) << 7) | (data[9] & 0x7F)
+        data = data[10 + size:]
+    if len(data) >= 128 and data[-128:-125] == b"TAG":
+        data = data[:-128]
+    return data
+
+
+def _find_lame() -> Optional[Path]:
+    p = shutil.which("lame") or "/opt/homebrew/bin/lame"
+    return Path(p) if Path(p).is_file() else None
+
+
+def _convert_any_audio_to_16k_wav(src: Path, dst_wav: Path, peak_db: Optional[float] = None):
+    """Convert WAV/MP3/M4A/AIFF to mono 16 kHz PCM WAV (trimming silence & normalizing to peak_db)."""
+    tmp = dst_wav.with_name("_tmp_conv.wav")
+    if shutil.which("afconvert"):
+        subprocess.run(
+            ["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(src), str(tmp)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    elif shutil.which("ffmpeg"):
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", "-sample_fmt", "s16", str(tmp)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    elif src.suffix.lower() == ".wav":
+        shutil.copyfile(src, tmp)
+    else:
+        raise RuntimeError("Converting MP3/M4A requires macOS afconvert or ffmpeg. Please use a 16 kHz mono WAV.")
+
+    with wave.open(str(tmp), "rb") as wf:
+        sr = wf.getframerate()
+        raw = wf.readframes(wf.getnframes())
+    samples = list(struct.unpack(f"<{len(raw) // 2}h", raw))
+    tmp.unlink(missing_ok=True)
+
+    # Gentle silence trim at edges (threshold ~ -52 dBFS)
+    thresh = 80
+    i0 = next((i for i, x in enumerate(samples) if abs(x) > thresh), 0)
+    i1 = len(samples) - next((i for i, x in enumerate(reversed(samples)) if abs(x) > thresh), 0)
+    pad = int(0.03 * sr)
+    samples = [0] * pad + samples[max(0, i0 - pad) : min(len(samples), i1 + pad)] + [0] * pad
+    # Cap custom startup audio to 4 seconds max so TTS_RC.LIB stays compact
+    max_samples = sr * 4
+    if len(samples) > max_samples:
+        samples = samples[:max_samples]
+
+    if peak_db is not None and samples:
+        mx = max(abs(x) for x in samples) or 1
+        target = (10.0 ** (peak_db / 20.0)) * 32767.0
+        sc = target / mx
+        samples = [max(-32768, min(32767, int(round(x * sc)))) for x in samples]
+
+    with wave.open(str(dst_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+
+
+def render_preview_wav(preset: str, peak_db: int, custom_audio: Optional[Path] = None) -> Optional[Path]:
+    """Produce a WAV scaled to exact `peak_db` for instant live preview."""
+    if preset == "silent":
+        return None
+    out = builds_dir() / "_live_preview.wav"
+    if preset == "custom":
+        if not custom_audio or not custom_audio.is_file():
+            return None
+        _convert_any_audio_to_16k_wav(custom_audio, out, peak_db=float(peak_db))
+        return out
+
+    # Scale our built-in -21 dB reference WAV cleanly to target peak_db
+    base_name = "soft_jbl_21db.wav" if preset == "soft_jbl" else "warm_drop_21db.wav"
+    src = presets_dir() / base_name
+    if not src.is_file():
+        return None
+    with wave.open(str(src), "rb") as wf:
+        sr = wf.getframerate()
+        samples = struct.unpack(f"<{wf.getnframes()}h", wf.readframes(wf.getnframes()))
+    mx = max(abs(x) for x in samples) or 1
+    target = (10.0 ** (peak_db / 20.0)) * 32767.0
+    sc = target / mx
+    scaled = struct.pack(f"<{len(samples)}h", *(max(-32768, min(32767, int(round(x * sc)))) for x in samples))
+    with wave.open(str(out), "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr); wf.writeframes(scaled)
+    return out
+
+
+def _encode_wav_to_mp3(wav_path: Path) -> bytes:
+    lame = _find_lame()
+    if not lame:
+        raise RuntimeError("Custom loudness/WAV encoding requires 'lame' (`brew install lame`).")
+    out_mp3 = builds_dir() / "_enc_tmp.mp3"
+    subprocess.run(
+        [str(lame), "--silent", "-m", "m", "--cbr", "-b", "16", "--resample", "16",
+         "-t", "--noreplaygain", str(wav_path), str(out_mp3)],
+        check=True,
+    )
+    raw = _strip_mp3_tags(out_mp3.read_bytes())
+    _check_mp3_frames(raw, wav_path.name)
+    return raw
+
+
+def _resolve_poweron_mp3(opts: SoundOptions, log: Callable[[str], None]) -> Optional[bytes]:
+    if opts.poweron_preset == "silent":
+        return None
+    if opts.poweron_preset == "custom":
+        if not opts.custom_audio or not opts.custom_audio.is_file():
+            raise ValueError("Select or drop an audio file for Custom Power On.")
+        wav_p = builds_dir() / "_custom_16k.wav"
+        _convert_any_audio_to_16k_wav(opts.custom_audio, wav_p, peak_db=float(opts.poweron_db))
+        mp3 = _encode_wav_to_mp3(wav_p)
+        log(f"Encoded custom Power On ({opts.custom_audio.name} @ {opts.poweron_db} dB): {len(mp3)} B")
+        return mp3
+
+    # Built-in preset: use exact pre-encoded asset if matching (-25, -21, -17) or if lame is unavailable
+    exact_map = {-25: "25db", -21: "21db", -17: "17db"}
+    lame = _find_lame()
+    if opts.poweron_db in exact_map or not lame:
+        nearest = min(exact_map.keys(), key=lambda d: abs(d - opts.poweron_db))
+        fname = f"{opts.poweron_preset}_{exact_map[nearest]}.mp3"
+        mp3 = (presets_dir() / fname).read_bytes()
+        _check_mp3_frames(mp3, fname)
+        log(f"Loaded preset {fname} ({len(mp3)} B)")
+        return mp3
+
+    # Exact custom dB via lame!
+    wav_p = render_preview_wav(opts.poweron_preset, opts.poweron_db)
+    assert wav_p is not None
+    mp3 = _encode_wav_to_mp3(wav_p)
+    log(f"Encoded {opts.poweron_preset} @ {opts.poweron_db} dB ({len(mp3)} B)")
+    return mp3
+
+
+def build_patched_image(
+    backup_path: Path,
+    sound: SoundOptions,
+    speaker_cfg: Optional[SpeakerConfig] = None,
+    on_log: Optional[Callable[[str], None]] = None,
+) -> Tuple[BackupInfo, List[str]]:
+    """Build exact-size zero-shift patched firmware (TTS_RC.LIB + optional CONFIG.BIN)."""
+    log = on_log or (lambda _: None)
+    stock_info = inspect_logical_image(backup_path)
+    stock_img = backup_path.read_bytes()
+    lfi_base = stock_info.lfi_base
+    summary: List[str] = []
+
+    tts_found = _find_lfi_file(stock_img, lfi_base, TTS_NAME)
+    if not tts_found:
+        raise RuntimeError("TTS_RC.LIB not found in backup.")
+    stock_tts = tts_found[2]
+
+    # Borrow 4 genuine silent 72-byte frames from ID 48 (works on both stock & already-patched images!)
+    s_off, s_w1 = struct.unpack_from("<II", stock_tts, 16 + SILENCE_SLOT * 8)
+    s_ln, s_tz = s_w1 & 0xFFFFF, s_w1 >> 20
+    uncomp = s_ln - s_tz
+    if uncomp >= 6 * FRAME_SIZE:
+        silence_mp3 = stock_tts[s_off + 2 * FRAME_SIZE : s_off + 6 * FRAME_SIZE]
+    elif uncomp >= 4 * FRAME_SIZE:
+        silence_mp3 = stock_tts[s_off : s_off + 4 * FRAME_SIZE]
+    else:
+        raise RuntimeError("Silent reference slot (ID 48) missing or too short.")
+    _check_mp3_frames(silence_mp3, "stock_silence")
+
+    # Resolve per-event audio blobs
+    event_blobs = {}
+    pwr_on = _resolve_poweron_mp3(sound, log)
+    if pwr_on is not None:
+        event_blobs[SLOT_POWER_ON] = pwr_on
+        summary.append(f"Power On: {sound.poweron_preset} ({sound.poweron_db} dB)")
+    else:
+        summary.append("Power On: silent")
+
+    if sound.poweroff_mode == "soft":
+        b = (presets_dir() / "poweroff_soft.mp3").read_bytes()
+        _check_mp3_frames(b, "poweroff_soft")
+        event_blobs[SLOT_POWER_OFF] = b
+        summary.append("Power Off: gentle descend")
+    if sound.bt_conn_mode == "soft":
+        b = (presets_dir() / "bt_tap_soft.mp3").read_bytes()
+        _check_mp3_frames(b, "bt_tap_soft")
+        event_blobs[SLOT_BT_CONNECTED] = b
+        summary.append("BT Connected: soft tap")
+    if sound.batt_low_mode == "soft":
+        b = (presets_dir() / "batt_low_soft.mp3").read_bytes()
+        _check_mp3_frames(b, "batt_low_soft")
+        event_blobs[SLOT_BATT_LOW] = b
+        summary.append("Battery Low: gentle double-pulse")
+
+    keep_slots = set()
+    if sound.keep_beeps:
+        keep_slots |= SLOTS_PURE_BEEPS
+        summary.append("System beeps: kept")
+    if sound.keep_digits:
+        keep_slots |= SLOTS_DIGITS
+        summary.append("Version digits 0-9: kept")
+
+    # Rebuild TTS_RC.LIB at exact stock size
+    active = []
+    for slot in range(0, (AUDIO_START - 16) // 8):
+        off, w1 = struct.unpack_from("<II", stock_tts, 16 + slot * 8)
+        ln, tz = w1 & 0xFFFFF, w1 >> 20
+        if ln > 0:
+            active.append((slot, off, ln, tz))
+
+    table = bytearray(AUDIO_START - 16)
+    audio = bytearray()
+    sil_off = AUDIO_START
+    audio += silence_mp3
+
+    for slot, orig_off, orig_ln, orig_tz in active:
+        if slot in event_blobs:
+            blob = event_blobs[slot]
+            cur = AUDIO_START + len(audio)
+            audio += blob
+            struct.pack_into("<II", table, slot * 8, cur, len(blob))
+        elif slot in keep_slots:
+            cur = AUDIO_START + len(audio)
+            audio += stock_tts[orig_off:orig_off + orig_ln]
+            struct.pack_into("<II", table, slot * 8, cur, (orig_tz << 20) | orig_ln)
+        else:
+            struct.pack_into("<II", table, slot * 8, sil_off, len(silence_mp3))
+
+    body = stock_tts[:16] + bytes(table) + bytes(audio)
+    if len(body) > len(stock_tts):
+        raise ValueError(f"Rebuilt TTS_RC.LIB ({len(body)} B) exceeds stock size ({len(stock_tts)} B).")
+    new_tts = body + bytes(len(stock_tts) - len(body))
+
+    # Optional in-place CONFIG.BIN patch
+    new_cfg = None
+    if speaker_cfg is not None:
+        cfg_found = _find_lfi_file(stock_img, lfi_base, CFG_NAME)
+        if cfg_found:
+            patched_cfg, cfg_changes = patch_config_bin(cfg_found[2], speaker_cfg)
+            if cfg_changes:
+                new_cfg = patched_cfg
+                for ch in cfg_changes:
+                    log(f"  CONFIG.BIN: {ch}")
+                    summary.append(ch)
+
+    # Write modified files in place and recompute LFI directory & header checksums
+    img = bytearray(stock_img)
+    head = bytearray(img[lfi_base:lfi_base + 512])
+    dir_ck = 0
+    idx = 0
+    while True:
+        e_off = lfi_base + 512 + 32 * idx
+        e = bytearray(img[e_off:e_off + 32])
+        if e[:11] == b"\x00" * 11:
+            break
+        off, ln = struct.unpack_from("<II", e, 16)
+        if bytes(e[:11]) == TTS_NAME:
+            img[lfi_base + off : lfi_base + off + ln] = new_tts
+            struct.pack_into("<I", e, 28, ck4(new_tts))
+            img[e_off:e_off + 32] = e
+        elif new_cfg is not None and bytes(e[:11]) == CFG_NAME:
+            img[lfi_base + off : lfi_base + off + ln] = new_cfg
+            struct.pack_into("<I", e, 28, ck4(new_cfg))
+            img[e_off:e_off + 32] = e
+        dir_ck = (dir_ck + ck4(bytes(e))) & 0xFFFFFFFF
+        idx += 1
+
+    struct.pack_into("<I", head, 16, dir_ck)
+    struct.pack_into("<H", head, 510, ck2(bytes(head[:510])))
+    img[lfi_base:lfi_base + 512] = head
+
+    out_path = builds_dir() / "mdz36db_custom_patched.bin"
+    out_path.write_bytes(bytes(img))
+    info = inspect_logical_image(out_path)
+    out_path.with_suffix(".bin.sha256").write_text(f"{info.sha256}  {out_path.name}\n")
+    log(f"Built & verified custom firmware ({info.file_count}/{info.file_count} files OK): SHA-256 {info.sha256[:16]}…")
+    return info, summary
+
+
+def _nor_record(chip_id: bytes) -> bytes:
+    tbl = loader_path("nor_id.bin").read_bytes()
+    want = chip_id.ljust(4, b"\x00")
+    for off in range(0, len(tbl) - 127, 128):
+        sid = tbl[off:off + 4]
+        if all(s in (0xFF, w) for s, w in zip(sid, want)):
+            return tbl[off:off + 128]
+    raise RuntimeError(f"Flash ID {chip_id.hex()} not found in nor_id.bin.")
+
+
+def _patch_norfwsc(lfi_cap: int, spi_cap: int, brec: bytes, chip_id: bytes) -> bytes:
+    raw = loader_path("NorFwsc.bin").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != EXPECTED_SHA256["NorFwsc.bin"]:
+        raise RuntimeError("NorFwsc.bin SHA-256 mismatch!")
+
+    b = bytearray(raw)
+    b[2] = 0
+    struct.pack_into("<I", b, 8, lfi_cap)
+    struct.pack_into("<I", b, 12, spi_cap)
+    b[16] = 0
+    struct.pack_into("<I", b, 20, 0)
+    struct.pack_into("<I", b, 24, 0)
+    b[28] = 1
+    b[29:33] = brec[192:196]
+    b[48:64] = b"\xff" * 16
+    b[112:240] = _nor_record(chip_id)
+    b[240:304] = b"\x00" * 64
+    b[384:448] = brec[128:192]
+
+    for va in BREC_OFF_SITES:
+        o = va - LOADER_ADDR
+        if not (b[o:o + 2] == b"\x00\xf4" and b[o + 3] in (0x48, 0x49)):
+            raise RuntimeError(f"Unexpected code at BREC patch site {va:#x}!")
+        b[o:o + 2] = (0xF7C1).to_bytes(2, "little")
+
+    o = SEED_SEL_SITE - LOADER_ADDR
+    if struct.unpack_from("<I", b, o)[0] != 0x34794000:
+        raise RuntimeError(f"Unexpected code at eFuse seed site {SEED_SEL_SITE:#x}!")
+    struct.pack_into("<I", b, o, 0x34790000)
+    return bytes(b)
+
+
+def dry_run_flash(
+    image_path: Path,
+    wait_sec: float = 180.0,
+    on_progress: Optional[Callable[[int, str], None]] = None,
+    on_log: Optional[Callable[[str], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> DryRunResult:
+    log = on_log or (lambda _: None)
+    prog = on_progress or (lambda *_: None)
+
+    info = inspect_logical_image(image_path)
+    img = image_path.read_bytes()
+    brec = img[BREC_OFF:info.lfi_base]
+    lfi_cap = struct.unpack_from("<I", brec, 20)[0]
+    spi_cap = struct.unpack_from("<I", brec, 24)[0]
+
+    prog(10, "Waiting for speaker in ADFU mode…")
+    with AdfuClient.open_with_wait(wait_sec, cancel_check=cancel_check, on_log=log) as adfu:
+        prog(35, "Uploading ADFUS service agent…")
+        start_adfus(adfu, on_log=log)
+
+        prog(60, "Scanning SPI NOR flash (HWSC)…")
+        chip = run_hwsc(adfu)
+        flash_size = 1 << chip[2]
+        log(f"HWSC flash JEDEC ID: {chip.hex(' ')} ({flash_size // 1024} KiB)")
+        if chip != MD25D80_JEDEC:
+            raise RuntimeError(f"Expected MD25D80 (51 40 14), found {chip.hex(' ')}. Refusing to proceed.")
+
+        prog(82, "Running read-only FWSC init…")
+        fwsc = _patch_norfwsc(lfi_cap, spi_cap, brec, chip)
+        adfu.write_ram(LOADER_ADDR, fwsc)
+        if adfu.read_ram(LOADER_ADDR, len(fwsc)) != fwsc:
+            raise RuntimeError("FWSC RAM read-back mismatch.")
+        adfu.call(FWSC_INIT)
+        st = adfu.status(36)
+        status_word, = struct.unpack_from("<H", st, 24)
+        cap_sectors, = struct.unpack_from("<I", st, 20)
+        log(f"FWSC init status: {status_word} (0=OK), capacity={cap_sectors * 512 // 1024} KiB")
+        if status_word != 0:
+            raise RuntimeError(f"FWSC init failed with status {status_word}!")
+
+        prog(100, "Dry-run passed (zero bytes written)")
+        return DryRunResult(chip.hex(" "), flash_size // 1024, status_word, cap_sectors * 512 // 1024)
+
+
+def _flash_section(adfu: AdfuClient, mode: int, data: bytes, on_chunk: Callable[[int, int], None]):
+    adfu.write(adfu.cbw(0x10, len(data), mode << 24, False), timeout_ms=CSW_TIMEOUT_MS)
+    for off in range(0, len(data), USB_CHUNK):
+        part = data[off:off + USB_CHUNK]
+        adfu.write(part, timeout_ms=CSW_TIMEOUT_MS)
+        on_chunk(off + len(part), len(data))
+    adfu.csw(timeout_ms=CSW_TIMEOUT_MS)
+
+
+def flash_and_verify(
+    image_path: Path,
+    wait_sec: float = 180.0,
+    on_progress: Optional[Callable[[int, str], None]] = None,
+    on_log: Optional[Callable[[str], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> FlashResult:
+    log = on_log or (lambda _: None)
+    prog = on_progress or (lambda *_: None)
+
+    info = inspect_logical_image(image_path)
+    img = image_path.read_bytes()
+    mbrec = img[:MBREC_END]
+    brec = img[BREC_OFF:info.lfi_base]
+    lfi_cap = struct.unpack_from("<I", brec, 20)[0]
+    spi_cap = struct.unpack_from("<I", brec, 24)[0]
+    lfi = img[info.lfi_base : info.lfi_base + lfi_cap]
+
+    prog(4, "Waiting for speaker in ADFU mode…")
+    with AdfuClient.open_with_wait(wait_sec, cancel_check=cancel_check, on_log=log) as adfu:
+        prog(10, "Starting ADFUS service agent…")
+        start_adfus(adfu, on_log=log)
+
+        prog(15, "Verifying MD25D80 flash chip…")
+        chip = run_hwsc(adfu)
+        flash_size = 1 << chip[2]
+        crc_end = ((flash_size - 0x10000) // 66) * 64
+        if chip != MD25D80_JEDEC:
+            raise RuntimeError(f"Expected MD25D80 (51 40 14), got {chip.hex(' ')}. Aborted before erase.")
+        if info.lfi_base + lfi_cap > crc_end:
+            raise RuntimeError("LFI exceeds logical CRC capacity. Aborted before erase.")
+
+        prog(20, "Initializing patched NorFwsc (BREC 0x0FC0 + eFuse seed)…")
+        fwsc = _patch_norfwsc(lfi_cap, spi_cap, brec, chip)
+        adfu.write_ram(LOADER_ADDR, fwsc)
+        if adfu.read_ram(LOADER_ADDR, len(fwsc)) != fwsc:
+            raise RuntimeError("FWSC RAM read-back mismatch. Aborted before erase.")
+        adfu.call(FWSC_INIT)
+        st = adfu.status(36)
+        status_word, = struct.unpack_from("<H", st, 24)
+        if status_word != 0:
+            raise RuntimeError(f"FWSC init failed (status={status_word}). Aborted before erase.")
+        log("NorFwsc patched & initialized OK — starting flash write (DO NOT UNPLUG)…")
+
+        t0 = time.time()
+        prog(24, "Writing BREC (@0x0FC0)…")
+        _flash_section(adfu, 0x46, brec, lambda c, t: prog(24 + int(6 * c / t), "Writing BREC…"))
+        log("  BREC written OK.")
+
+        prog(30, "Writing LFI firmware archive…")
+        _flash_section(adfu, 0xC0, lfi, lambda c, t: prog(30 + int(36 * c / t), f"Writing LFI ({c // 1024} / {t // 1024} KiB)…"))
+        log("  LFI written OK.")
+
+        prog(67, "Writing MBREC (@0x0000)…")
+        _flash_section(adfu, 0x40, mbrec, lambda c, t: prog(67 + int(3 * c / t), "Writing MBREC…"))
+        log("  MBREC written OK.")
+
+        adfu.write(adfu.cbw(0x10, 0x200, 0xFF000000, False), timeout_ms=CSW_TIMEOUT_MS)
+        adfu.write(bytes(0x200), timeout_ms=CSW_TIMEOUT_MS)
+        adfu.csw(timeout_ms=CSW_TIMEOUT_MS)
+        elapsed = time.time() - t0
+        log(f"Flash write completed in {elapsed:.1f}s. Running full hardware-cache acceptance check…")
+
+        prog(72, "Verifying via hardware cache + eFuse seed…")
+        stub = build_xip_init_stub(0, crc_end, final_ctl=MD25D80_CTL_DUAL_SPI, spiclk=MD25D80_SPICLK)
+        adfu.write_ram(XIP_STUB, stub)
+        adfu.call(XIP_STUB)
+
+        check_len = info.lfi_base + len(lfi)
+        got = read_xip_range(
+            adfu,
+            check_len,
+            on_progress=lambda cur, tot: prog(72 + int(27 * cur / tot), f"Verifying ({cur // 1024} / {tot // 1024} KiB)…"),
+        )
+
+        mbrec_ok = got[:MBREC_END] == img[:MBREC_END]
+        lfi_ok = got[info.lfi_base : check_len] == img[info.lfi_base : check_len]
+        brec_got = got[BREC_OFF : info.lfi_base]
+        brec_diffs = sum(a != b for a, b in zip(brec_got, brec))
+        all_size = struct.unpack_from("<I", brec_got, 8)[0]
+        brec_ok = (
+            all_size == len(brec_got)
+            and struct.unpack_from("<H", brec_got, 2)[0] == ck2(brec_got[4:0x80])
+            and struct.unpack_from("<H", brec_got, 0)[0] == (ck2(brec_got[2:all_size]) + 0x1234) & 0xFFFF
+        )
+        passed = mbrec_ok and lfi_ok and brec_ok
+        log(f"Acceptance check: MBREC={'OK' if mbrec_ok else 'FAIL'}, "
+            f"BREC={'OK' if brec_ok else 'FAIL'} ({brec_diffs} B updated by NorFwsc), "
+            f"LFI={'OK' if lfi_ok else 'FAIL'}")
+        prog(100, "VERDICT: PASS!" if passed else "VERDICT: FAIL!")
+        return FlashResult(passed, elapsed, mbrec_ok, lfi_ok, brec_ok, brec_diffs)

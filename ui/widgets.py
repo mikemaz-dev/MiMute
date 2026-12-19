@@ -1,0 +1,760 @@
+"""PurpleFlow × Raycast custom widgets & smooth animations."""
+import math
+from pathlib import Path
+from typing import Callable, List, Optional, Tuple
+
+from PySide6.QtCore import (
+    Property, QEasingCurve, QPropertyAnimation, QRectF, Qt, QVariantAnimation, Signal,
+)
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPen
+from PySide6.QtWidgets import (
+    QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QProgressBar,
+    QPushButton, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget,
+)
+
+from assets.icons import render_icon, render_pixmap
+
+
+class MiniDot(QWidget):
+    """Tiny 6px jewel status dot (PurpleFlow footer/sidebar aesthetic)."""
+
+    def __init__(self, color: str = "#3F3F46", pulsing: bool = False, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(12, 12)
+        self._color = QColor(color)
+        self._pulsing = pulsing
+        self._phase = 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(2.0 * math.pi)
+        self._anim.setDuration(2000)
+        self._anim.setLoopCount(-1)
+        self._anim.valueChanged.connect(self._tick)
+        if pulsing:
+            self._anim.start()
+
+    def setColor(self, color: str, pulsing: bool = False):
+        self._color = QColor(color)
+        self._pulsing = pulsing
+        if pulsing and self._anim.state() != QVariantAnimation.State.Running:
+            self._anim.start()
+        elif not pulsing:
+            self._anim.stop()
+        self.update()
+
+    def _tick(self, v):
+        self._phase = 0.5 + 0.5 * math.sin(float(v))
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setPen(Qt.PenStyle.NoPen)
+        cx, cy = self.width() / 2, self.height() / 2
+        if self._pulsing:
+            halo = QColor(self._color)
+            halo.setAlpha(int(20 + 65 * self._phase))
+            r = 3.2 + 2.2 * self._phase
+            p.setBrush(halo)
+            p.drawEllipse(QRectF(cx - r, cy - r, 2 * r, 2 * r))
+        p.setBrush(self._color)
+        p.drawEllipse(QRectF(cx - 2.8, cy - 2.8, 5.6, 5.6))
+        p.end()
+
+
+class IOSToggleSwitch(QWidget):
+    """Minimal monochrome/emerald sliding toggle switch."""
+    toggled = Signal(bool)
+
+    def __init__(self, checked: bool = False, parent=None):
+        super().__init__(parent)
+        self._checked = checked
+        self._pos = 1.0 if checked else 0.0
+        self.setFixedSize(40, 22)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._anim = QPropertyAnimation(self, b"thumbPos", self)
+        self._anim.setDuration(180)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def isChecked(self) -> bool:
+        return self._checked
+
+    def setChecked(self, val: bool, animate: bool = True):
+        val = bool(val)
+        if self._checked == val:
+            return
+        self._checked = val
+        if animate:
+            self._anim.stop()
+            self._anim.setStartValue(self._pos)
+            self._anim.setEndValue(1.0 if val else 0.0)
+            self._anim.start()
+        else:
+            self._pos = 1.0 if val else 0.0
+            self.update()
+        self.toggled.emit(self._checked)
+
+    def _get_pos(self) -> float: return self._pos
+    def _set_pos(self, v: float): self._pos = v; self.update()
+    thumbPos = Property(float, _get_pos, _set_pos)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            self.setChecked(not self._checked, animate=True)
+        super().mouseReleaseEvent(e)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        off_c, on_c = QColor("#272730"), QColor("#34D399")
+        r = int(off_c.red() + (on_c.red() - off_c.red()) * self._pos)
+        g = int(off_c.green() + (on_c.green() - off_c.green()) * self._pos)
+        b = int(off_c.blue() + (on_c.blue() - off_c.blue()) * self._pos)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(r, g, b, 255 if self.isEnabled() else 100))
+        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 11, 11)
+        m = 2.5
+        d = self.height() - 2 * m
+        x = m + (self.width() - 2 * m - d) * self._pos
+        p.setBrush(QColor("#FAFAFA"))
+        p.drawEllipse(QRectF(x, m, d, d))
+        p.end()
+
+
+class ToggleRow(QWidget):
+    toggled = Signal(bool)
+
+    def __init__(self, text: str = "", checked: bool = False, parent=None):
+        super().__init__(parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 4, 0, 4)
+        lay.setSpacing(12)
+        self.switch = IOSToggleSwitch(checked=checked)
+        self.label = QLabel(text)
+        self.label.setWordWrap(True)
+        self.label.setStyleSheet("color: #D4D4D8; font-size: 13px;")
+        lay.addWidget(self.switch, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addWidget(self.label, 1)
+        self.switch.toggled.connect(self.toggled.emit)
+
+    def setText(self, text: str): self.label.setText(text)
+    def isChecked(self) -> bool: return self.switch.isChecked()
+    def setChecked(self, v: bool, animate: bool = True): self.switch.setChecked(v, animate=animate)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            self.switch.setChecked(not self.switch.isChecked(), animate=True)
+        super().mouseReleaseEvent(e)
+
+
+class SidebarNavRow(QFrame):
+    """Raycast/PurpleFlow ultra-clean monochrome sidebar row with shortcut hint and status dot."""
+    clicked = Signal()
+
+    def __init__(self, icon_name: str, title: str, shortcut: str = "", parent=None):
+        super().__init__(parent)
+        self._icon_name = icon_name
+        self._active = False
+        self._done = False
+        self._locked = False
+        self.setFixedHeight(36)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 0, 10, 0)
+        lay.setSpacing(9)
+
+        self._icon = QLabel()
+        self._icon.setFixedSize(16, 16)
+        self._title = QLabel(title)
+        self._dot = MiniDot("#34D399")
+        self._dot.setVisible(False)
+        self._key = QLabel(shortcut)
+        self._key.setStyleSheet("color: #52525B; font-size: 10.5px; font-family: 'Menlo', monospace; background: transparent;")
+
+        lay.addWidget(self._icon)
+        lay.addWidget(self._title, 1)
+        lay.addWidget(self._dot)
+        if shortcut:
+            lay.addWidget(self._key)
+        self._refresh()
+
+    def setTitle(self, text: str):
+        self._title.setText(text)
+
+    def setState(self, *, active: Optional[bool] = None, done: Optional[bool] = None, locked: Optional[bool] = None):
+        if active is not None: self._active = active
+        if done is not None: self._done = done
+        if locked is not None: self._locked = locked
+        self.setCursor(Qt.CursorShape.ForbiddenCursor if self._locked else Qt.CursorShape.PointingHandCursor)
+        self._refresh()
+
+    def _refresh(self):
+        if self._active:
+            self.setStyleSheet(
+                "SidebarNavRow { background: #1B1B22; border: 1px solid #282833; border-radius: 8px; }"
+            )
+        else:
+            self.setStyleSheet(
+                "SidebarNavRow { background: transparent; border: 1px solid transparent; border-radius: 8px; }"
+                "SidebarNavRow:hover { background: #14141A; }"
+            )
+
+        if self._locked:
+            self._icon.setPixmap(render_pixmap("lock", "#3F3F46", 14))
+            self._title.setStyleSheet("font-size: 13px; font-weight: 500; color: #3F3F46; background: transparent;")
+            self._dot.setVisible(False)
+        else:
+            ic_col = "#FAFAFA" if self._active else "#71717A"
+            tx_col = "#FAFAFA" if self._active else "#A1A1AA"
+            fw = "600" if self._active else "500"
+            self._icon.setPixmap(render_pixmap(self._icon_name, ic_col, 15))
+            self._title.setStyleSheet(f"font-size: 13px; font-weight: {fw}; color: {tx_col}; background: transparent;")
+            self._dot.setVisible(self._done)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and not self._locked:
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
+
+
+class PurpleFlowCard(QFrame):
+    """Exact PurpleFlow-style vertical action card: icon tile top-left, subtle arrow top-right."""
+    clicked = Signal()
+
+    def __init__(self, icon_name: str, parent=None):
+        super().__init__(parent)
+        self._icon_name = icon_name
+        self._locked = False
+        self._hovered = False
+        self.setMinimumHeight(182)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 18, 18, 18)
+        lay.setSpacing(10)
+
+        top = QHBoxLayout()
+        self._tile = QLabel()
+        self._tile.setFixedSize(38, 38)
+        self._tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._tile.setStyleSheet(
+            "background: #1A1A21; border: 1px solid #272731; border-radius: 10px;"
+        )
+        self._arrow = QLabel()
+        self._arrow.setFixedSize(18, 18)
+        top.addWidget(self._tile)
+        top.addStretch(1)
+        top.addWidget(self._arrow, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addLayout(top)
+
+        lay.addSpacing(10)
+        self._title = QLabel()
+        self._title.setStyleSheet("font-size: 15px; font-weight: 600; color: #F4F4F5; background: transparent;")
+        self._desc = QLabel()
+        self._desc.setWordWrap(True)
+        self._desc.setStyleSheet("font-size: 12.5px; color: #71717A; background: transparent;")
+        lay.addWidget(self._title)
+        lay.addWidget(self._desc)
+        lay.addStretch(1)
+        self._refresh()
+
+    def setCopy(self, title: str, desc: str):
+        self._title.setText(title)
+        self._desc.setText(desc)
+
+    def setLocked(self, locked: bool, done: bool = False):
+        self._locked = locked
+        self._done = done
+        self.setCursor(Qt.CursorShape.ForbiddenCursor if locked else Qt.CursorShape.PointingHandCursor)
+        self._refresh()
+
+    def _refresh(self):
+        if self._locked:
+            self.setStyleSheet("PurpleFlowCard { background: #0D0D10; border: 1px solid #18181E; border-radius: 14px; }")
+            self._tile.setPixmap(render_pixmap("lock", "#3F3F46", 17))
+            self._arrow.setPixmap(render_pixmap("arrow_right", "#272730", 15))
+            self._title.setStyleSheet("font-size: 15px; font-weight: 600; color: #52525B; background: transparent;")
+            self._desc.setStyleSheet("font-size: 12.5px; color: #3F3F46; background: transparent;")
+        else:
+            bg = "#15151B" if self._hovered else "#101014"
+            bd = "#2F2F3B" if self._hovered else "#1E1E25"
+            self.setStyleSheet(f"PurpleFlowCard {{ background: {bg}; border: 1px solid {bd}; border-radius: 14px; }}")
+            ic_col = "#34D399" if getattr(self, "_done", False) else "#E4E4E7"
+            self._tile.setPixmap(render_pixmap(self._icon_name, ic_col, 18))
+            self._arrow.setPixmap(render_pixmap("arrow_right", "#E4E4E7" if self._hovered else "#52525B", 15))
+            self._title.setStyleSheet("font-size: 15px; font-weight: 600; color: #F4F4F5; background: transparent;")
+            self._desc.setStyleSheet("font-size: 12.5px; color: #71717A; background: transparent;")
+
+    def enterEvent(self, e):
+        self._hovered = True
+        self._refresh()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._hovered = False
+        self._refresh()
+        super().leaveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and not self._locked:
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
+
+
+class RaycastSoundRow(QFrame):
+    """Raycast-style sleek list row for sound presets with circular play preview."""
+    selected = Signal(str)
+    preview_requested = Signal(str)
+
+    def __init__(self, preset_id: str, index_key: str, has_preview: bool = True, parent=None):
+        super().__init__(parent)
+        self.preset_id = preset_id
+        self._selected = False
+        self._hovered = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 11, 12, 11)
+        lay.setSpacing(12)
+
+        self._dot = MiniDot("#3F3F46")
+        lay.addWidget(self._dot)
+
+        mid = QVBoxLayout()
+        mid.setSpacing(2)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        self._name = QLabel()
+        self._name.setStyleSheet("font-size: 13.5px; font-weight: 600; color: #F4F4F5; background: transparent;")
+        self._badge = QLabel()
+        self._badge.setStyleSheet(
+            "background: #1B1B22; border: 1px solid #282834; color: #A1A1AA; "
+            "border-radius: 5px; padding: 1px 7px; font-size: 11px; font-weight: 500;"
+        )
+        top.addWidget(self._name)
+        top.addWidget(self._badge)
+        top.addStretch(1)
+
+        self._desc = QLabel()
+        self._desc.setWordWrap(True)
+        self._desc.setStyleSheet("font-size: 12px; color: #71717A; background: transparent;")
+        mid.addLayout(top)
+        mid.addWidget(self._desc)
+        lay.addLayout(mid, 1)
+
+        self._key = QLabel(index_key)
+        self._key.setObjectName("Keycap")
+        self._key.setFixedSize(24, 22)
+        self._key.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self._key)
+
+        self.play_btn = QPushButton()
+        self.play_btn.setFixedSize(30, 30)
+        self.play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.play_btn.setIcon(render_icon("play", "#E4E4E7", 12))
+        self.play_btn.setStyleSheet(
+            "QPushButton { background: #1B1B22; border: 1px solid #2A2A35; border-radius: 15px; }"
+            "QPushButton:hover { background: #2D2D3A; border-color: #525266; }"
+        )
+        self.play_btn.clicked.connect(lambda: self.preview_requested.emit(self.preset_id))
+        if has_preview:
+            lay.addWidget(self.play_btn)
+        else:
+            spacer = QWidget()
+            spacer.setFixedSize(30, 30)
+            lay.addWidget(spacer)
+        self._refresh()
+
+    def setCopy(self, name: str, badge: str, desc: str, accent: str = "neutral"):
+        self._name.setText(name)
+        self._badge.setText(badge)
+        self._desc.setText(desc)
+        if accent == "purple":
+            self._badge.setStyleSheet(
+                "background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.30); "
+                "color: #D8B4FE; border-radius: 5px; padding: 1px 7px; font-size: 11px; font-weight: 500;"
+            )
+        elif accent == "green":
+            self._badge.setStyleSheet(
+                "background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.28); "
+                "color: #6EE7B7; border-radius: 5px; padding: 1px 7px; font-size: 11px; font-weight: 500;"
+            )
+        else:
+            self._badge.setStyleSheet(
+                "background: #1B1B22; border: 1px solid #282834; color: #A1A1AA; "
+                "border-radius: 5px; padding: 1px 7px; font-size: 11px; font-weight: 500;"
+            )
+
+    def setSelected(self, val: bool):
+        self._selected = val
+        self._refresh()
+
+    def _refresh(self):
+        if self._selected:
+            self.setStyleSheet(
+                "RaycastSoundRow { background: #1B1B23; border: 1px solid #2E2E3C; border-radius: 10px; }"
+            )
+            self._dot.setColor("#A855F7", pulsing=False)
+        elif self._hovered:
+            self.setStyleSheet(
+                "RaycastSoundRow { background: #14141A; border: 1px solid transparent; border-radius: 10px; }"
+            )
+            self._dot.setColor("#52525B", pulsing=False)
+        else:
+            self.setStyleSheet(
+                "RaycastSoundRow { background: transparent; border: 1px solid transparent; border-radius: 10px; }"
+            )
+            self._dot.setColor("#2E2E38", pulsing=False)
+
+    def enterEvent(self, e):
+        self._hovered = True
+        self._refresh()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._hovered = False
+        self._refresh()
+        super().leaveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.selected.emit(self.preset_id)
+        super().mouseReleaseEvent(e)
+
+
+class SmoothStackedWidget(QStackedWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._anim: Optional[QPropertyAnimation] = None
+
+    def setCurrentIndexSmooth(self, index: int):
+        if index == self.currentIndex() or index < 0 or index >= self.count():
+            return
+        self.setCurrentIndex(index)
+        w = self.currentWidget()
+        eff = QGraphicsOpacityEffect(w)
+        w.setGraphicsEffect(eff)
+        eff.setOpacity(0.0)
+        anim = QPropertyAnimation(eff, b"opacity", self)
+        anim.setDuration(170)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.finished.connect(lambda: w.setGraphicsEffect(None))
+        self._anim = anim
+        anim.start()
+
+
+class AnimatedProgress(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 6, 0, 0)
+        lay.setSpacing(6)
+        self.label = QLabel("")
+        self.label.setWordWrap(True)
+        self.label.setStyleSheet("font-size: 12px; color: #A1A1AA; background: transparent;")
+        self.bar = QProgressBar()
+        self.bar.setObjectName("ModernProgress")
+        self.bar.setRange(0, 100)
+        self.bar.setValue(0)
+        self.bar.setTextVisible(False)
+        lay.addWidget(self.label)
+        lay.addWidget(self.bar)
+        self._anim = QPropertyAnimation(self.bar, b"value", self)
+        self._anim.setDuration(200)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def setProgress(self, pct: int, text: str, error: bool = False):
+        self.label.setText(text)
+        col = "#FCA5A5" if error else "#A1A1AA"
+        self.label.setStyleSheet(f"font-size: 12px; color: {col}; background: transparent;")
+        self._anim.stop()
+        self._anim.setStartValue(self.bar.value())
+        self._anim.setEndValue(max(0, min(100, pct)))
+        self._anim.start()
+
+
+class SegmentedChipBar(QWidget):
+    """Compact monochrome segmented option chips (Raycast-style)."""
+    changed = Signal(object)
+
+    def __init__(self, options: List[Tuple[object, str]], parent=None):
+        super().__init__(parent)
+        self._value = options[0][0] if options else None
+        self._btns: List[Tuple[object, QPushButton]] = []
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        for val, text in options:
+            b = QPushButton(text)
+            b.setObjectName("ChipBtn")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, v=val: self.setValue(v, emit=True))
+            lay.addWidget(b)
+            self._btns.append((val, b))
+        self._refresh()
+
+    def value(self):
+        return self._value
+
+    def setLabels(self, labels: List[str]):
+        for (_, b), txt in zip(self._btns, labels):
+            b.setText(txt)
+
+    def setValue(self, val, emit: bool = False):
+        if self._value == val and emit:
+            return
+        self._value = val
+        self._refresh()
+        if emit:
+            self.changed.emit(val)
+
+    def _refresh(self):
+        for val, b in self._btns:
+            b.setProperty("active", val == self._value)
+            b.style().unpolish(b)
+            b.style().polish(b)
+
+
+class SliderRow(QWidget):
+    """Sleek slider with title, monospace pill readout, and optional quick preset chips."""
+    valueChanged = Signal(int)
+
+    def __init__(
+        self,
+        minimum: int,
+        maximum: int,
+        value: int,
+        fmt: Callable[[int], str],
+        chips: Optional[List[Tuple[int, str]]] = None,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self._fmt = fmt
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 2, 0, 2)
+        lay.setSpacing(7)
+
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.title = QLabel()
+        self.title.setStyleSheet("font-size: 13px; font-weight: 500; color: #E4E4E7; background: transparent;")
+        self.pill = QLabel()
+        self.pill.setStyleSheet(
+            "background: #17171E; border: 1px solid #262632; color: #FAFAFA; "
+            "border-radius: 6px; padding: 2px 9px; font-family: 'Menlo', monospace; font-size: 11.5px;"
+        )
+        top.addWidget(self.title, 1)
+        top.addWidget(self.pill)
+        lay.addLayout(top)
+
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setObjectName("ModernSlider")
+        self.slider.setRange(minimum, maximum)
+        self.slider.setValue(value)
+        self.slider.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.slider.valueChanged.connect(self._on_changed)
+        lay.addWidget(self.slider)
+
+        self.chips_bar: Optional[SegmentedChipBar] = None
+        self.bottom_row: Optional[QHBoxLayout] = None
+        if chips:
+            self.bottom_row = QHBoxLayout()
+            self.bottom_row.setContentsMargins(0, 2, 0, 0)
+            self.chips_bar = SegmentedChipBar(chips)
+            self.chips_bar.changed.connect(lambda v: self.setValue(int(v), emit=True))
+            self.bottom_row.addWidget(self.chips_bar)
+            self.bottom_row.addStretch(1)
+            lay.addLayout(self.bottom_row)
+
+        self._sync_readout(value)
+
+    def setTitle(self, text: str):
+        self.title.setText(text)
+
+    def setFormatter(self, fmt: Callable[[int], str]):
+        self._fmt = fmt
+        self._sync_readout(self.slider.value())
+
+    def value(self) -> int:
+        return self.slider.value()
+
+    def setValue(self, v: int, emit: bool = False):
+        if not emit:
+            self.slider.blockSignals(True)
+        self.slider.setValue(int(v))
+        if not emit:
+            self.slider.blockSignals(False)
+        self._sync_readout(self.slider.value())
+        if emit:
+            self.valueChanged.emit(self.slider.value())
+
+    def _on_changed(self, v: int):
+        self._sync_readout(v)
+        self.valueChanged.emit(v)
+
+    def _sync_readout(self, v: int):
+        self.pill.setText(self._fmt(v))
+        if self.chips_bar:
+            self.chips_bar.setValue(v, emit=False)
+
+
+class AudioDropZone(QFrame):
+    """Drag & drop (or click) zone for WAV / MP3 / M4A / AIFF audio files."""
+    file_selected = Signal(Path)
+    clicked = Signal()
+
+    ALLOWED_EXT = {".wav", ".mp3", ".m4a", ".aiff", ".aif", ".flac", ".ogg"}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAcceptDrops(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._dragging = False
+        self._loaded = False
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(16, 13, 16, 13)
+        lay.setSpacing(12)
+        self._ico = QLabel()
+        self._ico.setFixedSize(28, 28)
+        self._ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._ico.setStyleSheet("background: #1A1A22; border: 1px solid #282834; border-radius: 7px;")
+        self._lbl = QLabel()
+        self._lbl.setWordWrap(True)
+        self._lbl.setStyleSheet("font-size: 12.5px; color: #A1A1AA; background: transparent;")
+        lay.addWidget(self._ico)
+        lay.addWidget(self._lbl, 1)
+        self._refresh()
+
+    def setText(self, text: str, loaded: bool = False):
+        self._loaded = loaded
+        self._lbl.setText(text)
+        self._refresh()
+
+    def _refresh(self):
+        if self._dragging:
+            self.setStyleSheet(
+                "AudioDropZone { background: rgba(168, 85, 247, 0.12); "
+                "border: 1px dashed #A855F7; border-radius: 11px; }"
+            )
+            self._ico.setPixmap(render_pixmap("upload", "#D8B4FE", 15))
+            self._lbl.setStyleSheet("font-size: 12.5px; color: #F4F4F5; background: transparent;")
+        elif self._loaded:
+            self.setStyleSheet(
+                "AudioDropZone { background: rgba(52, 211, 153, 0.06); "
+                "border: 1px dashed rgba(52, 211, 153, 0.35); border-radius: 11px; }"
+            )
+            self._ico.setPixmap(render_pixmap("music", "#6EE7B7", 15))
+            self._lbl.setStyleSheet("font-size: 12.5px; color: #D1FAE5; background: transparent;")
+        else:
+            self.setStyleSheet(
+                "AudioDropZone { background: #121218; border: 1px dashed #2A2A36; border-radius: 11px; }"
+                "AudioDropZone:hover { background: #16161E; border-color: #3D3D4E; }"
+            )
+            self._ico.setPixmap(render_pixmap("upload", "#A1A1AA", 15))
+            self._lbl.setStyleSheet("font-size: 12.5px; color: #A1A1AA; background: transparent;")
+
+    def _extract_audio(self, urls) -> Optional[Path]:
+        for u in urls:
+            p = Path(u.toLocalFile())
+            if p.is_file() and p.suffix.lower() in self.ALLOWED_EXT:
+                return p
+        return None
+
+    def dragEnterEvent(self, e: QDragEnterEvent):
+        if e.mimeData().hasUrls() and self._extract_audio(e.mimeData().urls()):
+            self._dragging = True
+            self._refresh()
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragLeaveEvent(self, _):
+        self._dragging = False
+        self._refresh()
+
+    def dropEvent(self, e: QDropEvent):
+        self._dragging = False
+        self._refresh()
+        p = self._extract_audio(e.mimeData().urls())
+        if p:
+            self.file_selected.emit(p)
+            e.acceptProposedAction()
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
+
+
+class EventModeRow(QFrame):
+    """Per-event row: Event name | [Silent | Soft] segmented bar | circular play preview."""
+    mode_changed = Signal(str)
+    preview_requested = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setStyleSheet("EventModeRow { background: transparent; border-bottom: 1px solid #18181F; }")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(2, 9, 2, 9)
+        lay.setSpacing(10)
+
+        self.label = QLabel()
+        self.label.setStyleSheet("font-size: 13px; color: #E4E4E7; background: transparent; border: none;")
+        self.chips = SegmentedChipBar([("silent", "Silent"), ("soft", "Soft")])
+        self.chips.changed.connect(lambda v: self.mode_changed.emit(str(v)))
+
+        self.play_btn = QPushButton()
+        self.play_btn.setFixedSize(28, 28)
+        self.play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.play_btn.setIcon(render_icon("play", "#E4E4E7", 11))
+        self.play_btn.setStyleSheet(
+            "QPushButton { background: #1A1A22; border: 1px solid #2A2A35; border-radius: 14px; }"
+            "QPushButton:hover { background: #2D2D3A; border-color: #525266; }"
+        )
+        self.play_btn.clicked.connect(self.preview_requested.emit)
+
+        lay.addWidget(self.label, 1)
+        lay.addWidget(self.chips)
+        lay.addWidget(self.play_btn)
+
+    def setCopy(self, label: str, silent_txt: str, soft_txt: str):
+        self.label.setText(label)
+        self.chips.setLabels([silent_txt, soft_txt])
+
+    def mode(self) -> str:
+        return str(self.chips.value())
+
+    def setMode(self, m: str):
+        self.chips.setValue(m, emit=False)
+
+
+class PassportTile(QFrame):
+    """Compact key-value tile for Firmware Inspector passport grid."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setStyleSheet(
+            "PassportTile { background: #121218; border: 1px solid #1E1E26; border-radius: 10px; }"
+        )
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(13, 10, 13, 10)
+        lay.setSpacing(3)
+        self.key_lbl = QLabel()
+        self.key_lbl.setStyleSheet("font-size: 11px; color: #71717A; background: transparent;")
+        self.val_lbl = QLabel("—")
+        self.val_lbl.setWordWrap(True)
+        self.val_lbl.setStyleSheet(
+            "font-size: 13px; font-weight: 600; color: #F4F4F5; background: transparent;"
+        )
+        lay.addWidget(self.key_lbl)
+        lay.addWidget(self.val_lbl)
+
+    def setData(self, key: str, val: str, accent: str = "#F4F4F5"):
+        self.key_lbl.setText(key)
+        self.val_lbl.setText(val)
+        self.val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {accent}; background: transparent;")

@@ -1,0 +1,109 @@
+name: Build & Release MiMute
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Build native IOKit USB bridge
+        run: make
+
+      - name: Install Python dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Bundle MiMute.app
+        run: |
+          pyinstaller --noconfirm MiMute.spec
+          codesign --force --deep --sign - dist/MiMute.app
+          codesign --verify --deep --strict dist/MiMute.app
+
+      - name: Package .dmg and .zip
+        run: |
+          mkdir -p dist/dmg_root
+          cp -R dist/MiMute.app dist/dmg_root/
+          ln -s /Applications dist/dmg_root/Applications
+          hdiutil create -volname "MiMute" \
+            -srcfolder dist/dmg_root \
+            -ov -format UDZO -imagekey zlib-level=9 \
+            dist/MiMute-macOS-arm64.dmg
+          ditto -c -k --sequesterRsrc --keepParent dist/MiMute.app dist/MiMute-macOS-arm64.zip
+          shasum -a 256 dist/MiMute-macOS-arm64.dmg dist/MiMute-macOS-arm64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiMute-macOS-arm64
+          path: |
+            dist/MiMute-macOS-arm64.dmg
+            dist/MiMute-macOS-arm64.zip
+
+  build-windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller libusb-package
+
+      - name: Bundle MiMute.exe
+        run: |
+          pyinstaller --noconfirm MiMute.spec
+          Rename-Item dist\MiMute.exe MiMute-Windows-x64.exe
+          Get-FileHash dist\MiMute-Windows-x64.exe -Algorithm SHA256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiMute-Windows-x64
+          path: dist/MiMute-Windows-x64.exe
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum MiMute-* > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/MiMute-macOS-arm64.dmg
+            release-assets/MiMute-macOS-arm64.zip
+            release-assets/MiMute-Windows-x64.exe
+            release-assets/SHA256SUMS.txt

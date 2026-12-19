@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#18181F"/>
+      <stop offset="100%" stop-color="#0B0B0E"/>
+    </linearGradient>
+    <linearGradient id="glyph" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="55%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#bg)" stroke="#2A2A35" stroke-width="3"/>
+  <!-- Minimal sleek speaker mark -->
+  <path d="M68 106 H92 L130 74 C136 69 144 73 144 81 V175 C144 183 136 187 130 182 L92 150 H68 C61 150 56 145 56 138 V118 C56 111 61 106 68 106 Z"
+        fill="url(#glyph)"/>
+  <!-- Minimalist single gentle wave -->
+  <path d="M168 108 C178 118 178 138 168 148" fill="none" stroke="#E4E4E7" stroke-width="9" stroke-linecap="round" opacity="0.88"/>
+  <circle cx="194" cy="128" r="8" fill="#34D399"/>
+</svg>
