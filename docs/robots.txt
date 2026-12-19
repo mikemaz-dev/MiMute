@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mikemaz-dev.github.io/MiMute/sitemap.xml

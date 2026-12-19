@@ -1,0 +1,24 @@
+# MiMute
+
+> Cross-platform desktop firmware & acoustic tuning studio for the Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB / QBH4195GL) over USB-C — zero disassembly, zero soldering, zero brick risk.
+
+## Summary
+MiMute is an open-source (MIT) macOS and Windows desktop application built with Python, PySide6, and a native macOS C IOKit USB bridge. It connects directly to the Actions Semiconductor ATS2819 / US281B Boot ROM over USB-C (ADFU `10d6:10d6`) to safely back up, customize, and flash firmware on the Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB`, MD25D80 1 MiB Dual-SPI NOR).
+
+## Key Capabilities
+- **Mute or customize voice prompts (`TTS_RC.LIB`)**: Replace loud factory "Power On", "Power Off", "Bluetooth Connected", and "Battery Low" speech prompts with complete silence, MIT-licensed soft chimes (Soft JBL Chime, Minimal Drop), or any custom Drag & Drop audio file (`WAV`, `MP3`, `M4A`, `AIFF`) with real-time `-30 dB .. -12 dB` loudness preview.
+- **Speaker settings (`CONFIG.BIN` in-place)**: Change the Bluetooth device name (up to 26 ASCII chars), extend the factory 9-minute idle & wait-pair auto power-off timers up to 120 minutes, and configure startup volume (`0–31`) and safe boot volume limits.
+- **Firmware Inspector & Extractor**: Inspect FW/SDK version, verify all 43 LFI file checksums, and extract all 37 original Actions `v2` audio clips to MP3 & WAV.
+- **Safety & Recovery**: Hard-locked flashing until a 2-pass SHA-256 verified read-only stock backup exists, read-only dry-run preflight (`MD25D80` JEDEC `51 40 14` + `NorFwsc` status `0`), hardware-cache acceptance verification with eFuse scrambling (`RAND_SEL=0`), and 1-click factory restore via mask-ROM ADFU.
+
+## Links
+- Homepage: https://mikemaz-dev.github.io/MiMute/
+- GitHub Repository: https://github.com/mikemaz-dev/MiMute
+- Latest Releases (macOS Apple Silicon `.dmg` & Windows x64 `.exe`): https://github.com/mikemaz-dev/MiMute/releases/latest
+- Companion CLI & Reverse-Engineering Research: https://github.com/mikemaz-dev/xiaomi-mdz36db-firmware
+
+## Supported Hardware
+- Model: Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB` / `QBH4195GL`)
+- SoC: Actions Semiconductor `ATS2819` / `US281B` (`UCOS @Actions`)
+- Flash: `MD25D80` (1 MiB Dual-SPI NOR, JEDEC `51 40 14`)
+- Verified Firmware: `v0.34` (Actions SDK `v2.30`)
