@@ -23,6 +23,7 @@
   </p>
 
   <p>
+    <a href="https://mikemaz-dev.github.io/MiMute/"><strong>Website</strong></a> •
     <a href="#screenshots">Screenshots</a> •
     <a href="#features">Features</a> •
     <a href="#engineering--architecture">Architecture</a> •
