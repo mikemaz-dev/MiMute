@@ -124,9 +124,9 @@ STRINGS = {
         "s4_sub": "Сначала безопасный Dry-Run без записи, затем прошивка (~7 сек) и полная проверка через аппаратный кэш.",
         "s4_diff_title": "Что будет прошито",
         "s4_dry_title": "Dry-Run • Read-Only проверка",
-        "s4_dry_desc": "Ничего не стирает. Проверяет флеш MD25D80 (51 40 14) и NorFwsc init status 0.",
+        "s4_dry_desc": "Ничего не стирает. Проверяет SPI NOR флеш по таблице nor_id.bin и NorFwsc init status 0.",
         "s4_btn_dry": "Запустить Dry-Run",
-        "s4_dry_ok": "Dry-Run пройден • MD25D80 ({kb} КБ), FWSC status 0",
+        "s4_dry_ok": "Dry-Run пройден • {chip} ({jedec}, {kb} КБ), FWSC status 0",
         "s4_write_title": "Запись и аппаратная проверка",
         "s4_chk_battery": "Колонка заряжена минимум на 70% (в ADFU зарядка не идёт)",
         "s4_chk_cable": "Не буду отключать кабель во время записи (~10 сек)",
@@ -182,7 +182,7 @@ STRINGS = {
         "m_adfu_guide": "Как войти в режим ADFU…",
         "m_github": "Репозиторий на GitHub",
         "about_body": (
-            "<b>MiMute v1.0.0</b><br><br>"
+            "<b>MiMute v1.0.1</b><br><br>"
             "Утилита для тихой прошивки и настройки Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) по USB-C без разборки.<br><br>"
             "• Полный 2-проходный read-only бэкап и откат<br>"
@@ -314,9 +314,9 @@ STRINGS = {
         "s4_sub": "Run a read-only dry-run first, then flash (~7s) and verify every byte through hardware cache.",
         "s4_diff_title": "Changes in this build",
         "s4_dry_title": "Dry-Run • Read-Only Check",
-        "s4_dry_desc": "Writes nothing. Confirms MD25D80 (51 40 14) and NorFwsc init status 0.",
+        "s4_dry_desc": "Writes nothing. Confirms SPI NOR flash in nor_id.bin and NorFwsc init status 0.",
         "s4_btn_dry": "Run Dry-Run",
-        "s4_dry_ok": "Dry-run passed • MD25D80 ({kb} KiB), FWSC status 0",
+        "s4_dry_ok": "Dry-run passed • {chip} ({jedec}, {kb} KiB), FWSC status 0",
         "s4_write_title": "Write & Hardware Verification",
         "s4_chk_battery": "Speaker battery is charged ≥ 70% (ADFU does not charge)",
         "s4_chk_cable": "I will not unplug USB-C during flashing (~10s)",
@@ -372,7 +372,7 @@ STRINGS = {
         "m_adfu_guide": "How to Enter ADFU Mode…",
         "m_github": "GitHub Repository",
         "about_body": (
-            "<b>MiMute v1.0.0</b><br><br>"
+            "<b>MiMute v1.0.1</b><br><br>"
             "Firmware studio for Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) over USB-C without disassembly.<br><br>"
             "• Verified 2-pass read-only backup &amp; stock recovery<br>"

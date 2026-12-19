@@ -95,6 +95,7 @@ class SoundOptions:
 
 @dataclass
 class DryRunResult:
+    chip_name: str
     jedec_hex: str
     flash_kb: int
     fwsc_status: int
@@ -292,26 +293,8 @@ def dump_stock_backup(
         crc_end = ((flash_size - 0x10000) // 66) * 64
         log(f"Detected NOR flash JEDEC ID: {chip.hex(' ')} ({flash_size // 1024} KiB, CRC end 0x{crc_end:x})")
 
-        prog(18, "Initializing Dual-SPI hardware cache…")
-        modes = [
-            ("Dual-SPI (MD25D80)", MD25D80_CTL_DUAL_SPI, MD25D80_SPICLK),
-            ("Quad-SPI (GD25Q16)", 0x00361838, 0x40),
-            ("1-wire ROM", 0x0018120A, 0xC0),
-        ]
-        matched = None
-        for label, ctl, clk in modes:
-            stub = build_xip_init_stub(0, crc_end, final_ctl=ctl, spiclk=clk)
-            adfu.write_ram(XIP_STUB, stub)
-            adfu.call(XIP_STUB)
-            probe = adfu.read_ram(XIP_VIRT, 0x5000)
-            mbrec_ok = struct.unpack_from("<H", probe, 0)[0] == (ck2(probe[2:0x400]) + 0x1234) & 0xFFFF
-            lfi_off = probe.find(b"\x55\xaa\xf0\x0f")
-            log(f"  Probe {label}: mbrec_ok={mbrec_ok}, lfi={hex(lfi_off) if lfi_off >= 0 else 'none'}")
-            if mbrec_ok and lfi_off >= 0:
-                matched = label
-                break
-        if not matched:
-            raise RuntimeError("Could not decode MBREC + LFI through hardware cache.")
+        prog(18, "Initializing SPI hardware cache…")
+        _init_xip_cache(adfu, crc_end, log)
 
         passes = []
         for idx in (1, 2):
@@ -631,6 +614,26 @@ def build_patched_image(
     return info, summary
 
 
+def _init_xip_cache(adfu: AdfuClient, crc_end: int, log: Callable[[str], None]) -> str:
+    """Initialize SPI hardware cache with auto-probing (Dual-SPI first, then Quad-SPI / 1-wire)."""
+    modes = [
+        ("Dual-SPI", MD25D80_CTL_DUAL_SPI, MD25D80_SPICLK),
+        ("Quad-SPI", 0x00361838, 0x40),
+        ("1-wire ROM", 0x0018120A, 0xC0),
+    ]
+    for label, ctl, clk in modes:
+        stub = build_xip_init_stub(0, crc_end, final_ctl=ctl, spiclk=clk)
+        adfu.write_ram(XIP_STUB, stub)
+        adfu.call(XIP_STUB)
+        probe = adfu.read_ram(XIP_VIRT, 0x5000)
+        mbrec_ok = struct.unpack_from("<H", probe, 0)[0] == (ck2(probe[2:0x400]) + 0x1234) & 0xFFFF
+        lfi_off = probe.find(b"\x55\xaa\xf0\x0f")
+        log(f"  Probe {label}: mbrec_ok={mbrec_ok}, lfi={hex(lfi_off) if lfi_off >= 0 else 'none'}")
+        if mbrec_ok and lfi_off >= 0:
+            return label
+    raise RuntimeError("Could not decode MBREC + LFI through hardware cache.")
+
+
 def _nor_record(chip_id: bytes) -> bytes:
     tbl = loader_path("nor_id.bin").read_bytes()
     want = chip_id.ljust(4, b"\x00")
@@ -638,7 +641,28 @@ def _nor_record(chip_id: bytes) -> bytes:
         sid = tbl[off:off + 4]
         if all(s in (0xFF, w) for s, w in zip(sid, want)):
             return tbl[off:off + 128]
-    raise RuntimeError(f"Flash ID {chip_id.hex()} not found in nor_id.bin.")
+    raise RuntimeError(f"Flash ID {chip_id.hex(' ')} not found in nor_id.bin. Refusing to proceed.")
+
+
+def _nor_chip_name(rec: bytes, chip_id: bytes) -> str:
+    raw = rec[112:128].split(b"\x00", 1)[0].decode("ascii", "ignore").strip()
+    return raw or f"NOR-{chip_id.hex().upper()}"
+
+
+def _validate_flash_chip(chip: bytes, info: BackupInfo) -> Tuple[str, int, int]:
+    """Validate detected NOR flash against nor_id.bin and backup capacity before any write."""
+    rec = _nor_record(chip)
+    chip_name = _nor_chip_name(rec, chip)
+    if len(chip) < 3 or not (0x13 <= chip[2] <= 0x17):
+        raise RuntimeError(f"Unsupported flash JEDEC ID: {chip.hex(' ')}. Refusing to proceed.")
+    flash_size = 1 << chip[2]
+    crc_end = ((flash_size - 0x10000) // 66) * 64
+    if info.size != crc_end:
+        raise RuntimeError(
+            f"Flash capacity mismatch: detected {chip_name} ({chip.hex(' ')}, {flash_size // 1024} KiB, "
+            f"logical {crc_end} B) vs image ({info.size} B). Refusing to proceed."
+        )
+    return chip_name, flash_size, crc_end
 
 
 def _patch_norfwsc(lfi_cap: int, spi_cap: int, brec: bytes, chip_id: bytes) -> bytes:
@@ -696,10 +720,8 @@ def dry_run_flash(
 
         prog(60, "Scanning SPI NOR flash (HWSC)…")
         chip = run_hwsc(adfu)
-        flash_size = 1 << chip[2]
-        log(f"HWSC flash JEDEC ID: {chip.hex(' ')} ({flash_size // 1024} KiB)")
-        if chip != MD25D80_JEDEC:
-            raise RuntimeError(f"Expected MD25D80 (51 40 14), found {chip.hex(' ')}. Refusing to proceed.")
+        chip_name, flash_size, _ = _validate_flash_chip(chip, info)
+        log(f"HWSC flash: {chip_name} (JEDEC {chip.hex(' ')}, {flash_size // 1024} KiB)")
 
         prog(82, "Running read-only FWSC init…")
         fwsc = _patch_norfwsc(lfi_cap, spi_cap, brec, chip)
@@ -715,7 +737,7 @@ def dry_run_flash(
             raise RuntimeError(f"FWSC init failed with status {status_word}!")
 
         prog(100, "Dry-run passed (zero bytes written)")
-        return DryRunResult(chip.hex(" "), flash_size // 1024, status_word, cap_sectors * 512 // 1024)
+        return DryRunResult(chip_name, chip.hex(" "), flash_size // 1024, status_word, cap_sectors * 512 // 1024)
 
 
 def _flash_section(adfu: AdfuClient, mode: int, data: bytes, on_chunk: Callable[[int, int], None]):
@@ -750,12 +772,10 @@ def flash_and_verify(
         prog(10, "Starting ADFUS service agent…")
         start_adfus(adfu, on_log=log)
 
-        prog(15, "Verifying MD25D80 flash chip…")
+        prog(15, "Verifying SPI NOR flash chip…")
         chip = run_hwsc(adfu)
-        flash_size = 1 << chip[2]
-        crc_end = ((flash_size - 0x10000) // 66) * 64
-        if chip != MD25D80_JEDEC:
-            raise RuntimeError(f"Expected MD25D80 (51 40 14), got {chip.hex(' ')}. Aborted before erase.")
+        chip_name, flash_size, crc_end = _validate_flash_chip(chip, info)
+        log(f"Verified flash: {chip_name} (JEDEC {chip.hex(' ')}, {flash_size // 1024} KiB)")
         if info.lfi_base + lfi_cap > crc_end:
             raise RuntimeError("LFI exceeds logical CRC capacity. Aborted before erase.")
 
@@ -791,9 +811,7 @@ def flash_and_verify(
         log(f"Flash write completed in {elapsed:.1f}s. Running full hardware-cache acceptance check…")
 
         prog(72, "Verifying via hardware cache + eFuse seed…")
-        stub = build_xip_init_stub(0, crc_end, final_ctl=MD25D80_CTL_DUAL_SPI, spiclk=MD25D80_SPICLK)
-        adfu.write_ram(XIP_STUB, stub)
-        adfu.call(XIP_STUB)
+        _init_xip_cache(adfu, crc_end, log)
 
         check_len = info.lfi_base + len(lfi)
         got = read_xip_range(

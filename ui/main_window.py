@@ -1688,7 +1688,7 @@ class MiMuteWindow(QMainWindow):
         def done(res: DryRunResult):
             self.dry_run_ok = True
             self.btn_dry_cancel.setVisible(False)
-            self.s4_dry_status.setText("✓ " + self.t("s4_dry_ok", kb=res.flash_kb))
+            self.s4_dry_status.setText("✓ " + self.t("s4_dry_ok", chip=res.chip_name, jedec=res.jedec_hex, kb=res.flash_kb))
             self.s4_dry_status.setVisible(True)
             self._sync_state()
 
