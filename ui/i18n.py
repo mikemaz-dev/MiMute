@@ -320,7 +320,7 @@ STRINGS = {
         "s4_write_title": "Write & Hardware Verification",
         "s4_chk_battery": "Speaker battery is charged ≥ 70% (ADFU does not charge)",
         "s4_chk_cable": "I will not unplug USB-C during flashing (~10s)",
-        "s4_btn_flash": "Flash & Verify",
+        "s4_btn_flash": "Flash && Verify",
         "s4_reset_tip": "After Dry-Run: unplug USB-C, hold Power 12s if needed, then re-enter ADFU (− + cable).",
         "s4_pass_title": "Flash Verified (PASS)",
         "s4_pass_desc": "MBREC, BREC, and LFI verified via hardware cache + eFuse seed ({sec:.1f}s). Unplug USB-C, hold Power 12s if needed, and turn on! If Bluetooth doesn't auto-reconnect, forget the device on your host and hold the speaker's BT button for 3s to re-pair.",

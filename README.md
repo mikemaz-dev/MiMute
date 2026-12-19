@@ -1,78 +1,259 @@
-# MiMute
+<div align="center">
+  <img src="docs/images/logo.png" alt="MiMute Logo" width="112" height="112" />
 
-**Quiet firmware & tuning studio for Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB`) over USB-C — no disassembly required.**
+  <h1>MiMute</h1>
 
-> Tested on live hardware: **Xiaomi MDZ-36-DB** (Actions Semiconductor **ATS2819 / US281B**, `MD25D80` 1 MiB Dual-SPI NOR, FW `v0.34`, SDK `2.30`).
+  <p>
+    <strong>Cross-platform firmware &amp; acoustic tuning studio for the Xiaomi Mi Portable Bluetooth Speaker 16W (<code>MDZ-36-DB</code>) over USB-C — zero disassembly, zero soldering, zero brick risk.</strong>
+  </p>
+
+  <p>
+    <a href="https://github.com/mikemaz-dev/MiMute/releases/latest">
+      <img src="https://img.shields.io/github/v/release/mikemaz-dev/MiMute?style=flat-square&color=a855f7&label=release" alt="Latest Release" />
+    </a>
+    <a href="https://github.com/mikemaz-dev/MiMute/actions/workflows/build.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/mikemaz-dev/MiMute/build.yml?style=flat-square&label=CI%20macOS%20%2B%20Windows" alt="CI Status" />
+    </a>
+    <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(Native%20IOKit)-18181f?style=flat-square&logo=apple" alt="macOS Apple Silicon" />
+    <img src="https://img.shields.io/badge/Windows-x64%20Portable-18181f?style=flat-square&logo=windows" alt="Windows x64" />
+    <img src="https://img.shields.io/badge/Python-3.12%2B%20%2F%20PySide6%20%2F%20C-6366f1?style=flat-square" alt="Tech Stack" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-34d399?style=flat-square" alt="MIT License" />
+    </a>
+  </p>
+
+  <p>
+    <a href="#screenshots">Screenshots</a> •
+    <a href="#features">Features</a> •
+    <a href="#engineering--architecture">Architecture</a> •
+    <a href="#safety-model">Safety Model</a> •
+    <a href="#download--quick-start">Download</a> •
+    <a href="#build-from-source">Build</a>
+  </p>
+
+  <br />
+
+  <img src="docs/images/overview.png" alt="MiMute Overview" width="860" />
+</div>
+
+---
+
+## Why MiMute Exists
+
+The **Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB`)** has great sound for its price, but ships with notoriously loud, unmutable factory voice prompts (*"POWER ON!"*, *"BLUETOOTH CONNECTED!"*, *"POWER OFF!"*, *"BATTERY LOW!"*) and an aggressive **9-minute auto power-off timer** — with no companion app or official setting to change them.
+
+**MiMute** turns low-level **Actions Semiconductor ATS2819 / US281B** USB ADFU reverse-engineering, MIPS32 SPI-NOR hardware-cache stubs, Actions `v2` TTS audio repacking, and in-place `CONFIG.BIN` binary patching into a clean, safe, bilingual (**RU / EN**) desktop studio for **macOS** and **Windows**.
+
+> **Verified on real hardware:** Xiaomi `MDZ-36-DB`, SoC `ATS2819 / US281B` (`UCOS @Actions`), Flash `MD25D80` (`51 40 14`, 1 MiB Dual-SPI NOR), Firmware `v0.34`, Actions SDK `v2.30`.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/sound.png" alt="Sound & Events Matrix" />
+      <br />
+      <strong>Per-Event Sound Matrix &amp; Real-Time dB Slider</strong>
+      <br />
+      <sub>Soft JBL chord, minimal drop, total silence, or drag-and-drop WAV/MP3/M4A with instant loudness preview.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/settings.png" alt="Speaker Settings (CONFIG.BIN)" />
+      <br />
+      <strong>In-Place Speaker Settings (<code>CONFIG.BIN</code>)</strong>
+      <br />
+      <sub>Custom Bluetooth device name, 1–120 min auto power-off timers, and safe startup volume caps.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/flash.png" alt="Dry-Run & Hardware-Cache Flash" />
+      <br />
+      <strong>Change Diff, Read-Only Dry-Run &amp; Flash Verify</strong>
+      <br />
+      <sub>Reviews every audio &amp; config change, verifies JEDEC ID &amp; FWSC status before writing, then validates through hardware cache.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/inspector.png" alt="Firmware Inspector & Audio Extractor" />
+      <br />
+      <strong>Firmware Passport &amp; 37-Clip Audio Extractor</strong>
+      <br />
+      <sub>Inspects all 43 LFI file checksums and decompresses every factory audio prompt to MP3 &amp; WAV in one click.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Features
 
-- **100% Read-Only 2-Pass Stock Backup** — dumps your unit's full logical firmware (`MBREC`, `BREC`, `LFI`) twice through hardware cache, verifies identical `SHA-256`, and saves it read-only (`0444`). Flashing stays locked until a verified backup exists.
-- **Per-Event Sound Matrix & Real-Time Loudness** — replace loud factory speech prompts (*"Power On"*, *"Power Off"*, *"Bluetooth Connected"*, *"Battery Low"*) with a warm soft JBL-style chord, minimal chime, complete silence, or your own Drag & Drop audio (`WAV / MP3 / M4A / AIFF`) with live `-30 dB .. -12 dB` preview.
-- **Speaker Settings (`CONFIG.BIN` in-place)** — customize without shifting a single firmware offset:
-  - Custom **Bluetooth device name** (up to 26 ASCII characters)
-  - **Auto power-off timers** (`1..120 min`, stock is `9 min`) for both idle pause & Bluetooth wait-pair
-  - **Startup volume & safety caps** (`0..31`, optional reset-on-boot)
-- **Firmware Inspector & 1-Click Audio Extractor** — inspect FW/SDK versions, all 43 LFI file checksums, and decompress all 37 original clips from `TTS_RC.LIB` to MP3 + WAV.
-- **Safe Dry-Run + Hardware-Cache Acceptance Verification** — validates `MD25D80` JEDEC ID (`51 40 14`) and `NorFwsc` status `0` before writing, patches `BREC @ 0x0FC0` + eFuse seed (`RAND_SEL=0`), and verifies every written byte through the hardware cache.
-- **Zero-Brick Recovery** — the 32 KiB Boot ROM is mask-ROM in silicon; restore your stock backup anytime via ADFU (`10d6:10d6`).
-- **Bilingual UI (RU / EN)** — native macOS IOKit USB bridge (zero `sudo`, zero `libusb`) + Windows x64 portable `.exe` (`libusb` bundled).
+### 1. Verified 2-Pass Stock Backup & Zero-Brick Recovery
+- Reads your speaker's complete logical flash (`MBREC`, `BREC`, `LFI` — `953,216` bytes) **twice** in pure read-only mode through the processor's Dual-SPI hardware cache.
+- Compares both passes via **SHA-256**, validates all 43 internal LFI file checksums, and saves the backup read-only (`0444`).
+- Flashing stays **hard-locked** until a verified backup of your own unit exists.
+- Because the 32 KiB Boot ROM is mask-ROM in silicon, your speaker can always enter ADFU (`10d6:10d6`) to restore the original factory image.
+
+### 2. Per-Event Sound Customization & Real-Time Loudness
+- **Startup Sound (`Power On`)**: choose between MIT-licensed synthetic presets (*Soft JBL Chime*, *Minimal Drop*), *Complete Silence*, or **Drag & Drop** any custom `.wav`, `.mp3`, `.m4a`, `.aiff`, `.flac`, or `.ogg` file.
+- **Live Loudness Control (`-30 dB .. -12 dB`)**: dial in the exact peak loudness (with quick *Night / Optimal / Daytime* chips) and preview it immediately via `Space`.
+- **Automatic Edge-Trim & Normalization**: custom dropped audio is resampled to 16 kHz mono, silence-trimmed, normalized to your target dBFS, and encoded into exact 72-byte MPEG-2 Layer 3 frames.
+- **Per-Event Matrix**: configure *Power Off*, *Bluetooth Connected*, and *Battery Low* independently (*Silent* or gentle non-speech tone), plus toggles for version digits `0–9` and pure system beeps (`IDs 43, 44, 47`).
+
+### 3. In-Place Speaker Tuning (`CONFIG.BIN`)
+Modifies `CONFIG.BIN` (`"cfgUTF8"`, 632-entry binary table) **strictly in place** (`8,896` bytes unchanged — zero firmware files move):
+- **Custom Bluetooth Name** — up to 26 ASCII characters with live validation (`BTSTACK_DEVICE_NAME`).
+- **Auto Power-Off Timers (`1..120 min`)** — override the factory `9 min` idle and wait-pair shutdown timers (`9 / 30 / 60 / 120 min` quick presets + slider).
+- **Startup Volume & Safety Limits (`0..31`)** — configure default power-on volume, optional reset-on-boot behavior, and min/max boot volume caps so the speaker never blasts loud unexpectedly.
+
+### 4. Firmware Inspector & 1-Click Audio Extractor
+- Full firmware passport: FW/SDK versions, Bluetooth name, timers, volume limits, and `TTS_RC.LIB` patch status.
+- Scrollable table of all **43 LFI archive entries** with hex offsets, sizes, and live checksum verification.
+- **1-Click Audio Extraction**: decompresses all 37 Actions `v2` bit-packed MP3 prompts from `TTS_RC.LIB` to standard `.mp3` + `.wav` files.
+
+### 5. Native Desktop Polish
+- **macOS Native Experience**: proper ` MiMute` top menu bar (`MiMute / File / View / Window / Help`), Retina `.icns` squircle app icon, keyboard shortcuts (`⌘1–⌘7`, `⌘L`, `Space`, `1–4`), and an in-process C IOKit USB bridge requiring **zero `sudo` and zero Homebrew `libusb`**.
+- **Windows Portable `.exe`**: bundles `libusb-1.0.dll` and `certifi` CA roots directly inside a single executable.
+- **Instant RU / EN Language Switch** with zero restart.
 
 ---
 
-## Download
+## Engineering & Architecture
 
-Grab the latest pre-built release from **[Releases](../../releases)**:
+```mermaid
+flowchart LR
+    UI["PySide6 Desktop UI<br/>(Native macOS Menu / Shortcuts / RU-EN)"]
+    OPS["Firmware Engine<br/>(TTS v2 Codec · CONFIG.BIN Patcher · LFI Checksums)"]
+    SDK["Clean-Room SDK Bootstrapper<br/>(HTTPS + certifi + SHA-256 Pinning)"]
+    USB["Cross-Platform ADFU/ADFUS Transport"]
+    MAC["macOS Native C Bridge<br/>(libadfu_iokit.dylib · IOKit)"]
+    WIN["Windows / Linux<br/>(pyusb + bundled libusb-1.0)"]
+    SOC["Xiaomi MDZ-36-DB (ATS2819)<br/>Boot ROM · ADFUS · MIPS32 XIP · MD25D80 NOR"]
 
-- **macOS (Apple Silicon):** `MiMute-macOS-arm64.dmg` — open DMG and drag **MiMute** to `Applications`.
-  > On first launch of an ad-hoc signed open-source app on macOS: right-click `MiMute.app` → **Open**, or run `xattr -cr /Applications/MiMute.app`.
-- **Windows (x64):** `MiMute-Windows-x64.exe` — portable single executable (install the WinUSB driver for `10d6:10d6` once using [Zadig](https://zadig.akeo.ie/)).
+    UI --> OPS
+    UI --> SDK
+    OPS --> USB
+    SDK --> OPS
+    USB --> MAC
+    USB --> WIN
+    MAC --> SOC
+    WIN --> SOC
+```
+
+### Low-Level Technical Highlights
+
+| Subsystem | Engineering Detail |
+| :--- | :--- |
+| **macOS USB Transport** | Custom C shared library ([`native/adfu_iokit.c`](native/adfu_iokit.c)) binding directly to `IOUSBInterfaceInterface300` (`IOKit` / `CoreFoundation`) via `ctypes` — eliminates root permissions, `libusb` installation, and kernel driver fights on Apple Silicon. |
+| **Dual-SPI Hardware-Cache Dump** | Dynamically assembles a **MIPS32 machine-code XIP stub** in Python ([`core/usb_transport.py`](core/usb_transport.py)), uploads it to RAM (`0xBFC34800`), configures `MD25D80` Dual-SPI (`SPI0_CTL = 0x08171838`, `CMU_SPICLK = 0xC0`), and reads flash through MMU window `0x02000000` with live CRC & eFuse descrambling. |
+| **Runtime `NorFwsc` Binary Patching** | Verifies exact instruction bytes before patching the vendor write loader in memory: relocates `BREC` offset `0x0400 → 0x0FC0` at three VA sites (`0xBFC2F534`, `0xBFC2F556`, `0xBFC2F5D6`) and forces hardware eFuse scrambling (`RAND_SEL = 0` at `0xBFC2C308`). Refuses to proceed on any byte mismatch. |
+| **Actions `v2` TTS Audio Codec** | Implements exact bit-packed `tts_section_v2_t` parsing (`offset: u32`, `length: 20 bits`, `tail_zero: 12 bits`) for 16 kHz mono 72-byte MPEG-2 Layer 3 frames, zero-padding the rebuilt `TTS_RC.LIB` to exact factory size (`90,624` B) so zero neighboring files move. |
+| **Fingerprint-Verified `CONFIG.BIN`** | Discovers config IDs dynamically using exact `(min, max, step)` `int16` range-tuple fingerprints (`(1, 120, 1)` timers, `(0, 31, 1)` volume blocks) instead of fragile hardcoded byte offsets, keeping `CONFIG.BIN` strictly in place (`8,896` B). |
+| **Packaging & CI/CD** | Custom [`MiMute.spec`](MiMute.spec) strips unused Qt modules (`QtWebEngine`, `QtQuick`, `Qt3D`, `QtMultimedia`, etc.) to produce a **~29 MB compressed macOS `.dmg`** (ad-hoc `codesign --deep --strict` verified) and a single portable **Windows x64 `.exe`** via GitHub Actions. |
 
 ---
 
-## How to Enter ADFU Mode (`10d6:10d6`)
+## Safety Model
 
-1. Unplug USB-C and ensure the speaker is **powered OFF**.
+MiMute enforces four independent guardrails before touching flash memory:
+
+1. **Read-Only Backup Gate** — flashing is disabled until a 2-pass SHA-256 verified backup of your unit is saved (`0444` read-only).
+2. **Pinned Loader Integrity** — proprietary Actions SDK loaders are downloaded at runtime from the public SDK repository and rejected if any file deviates from its pinned `SHA-256` digest.
+3. **Zero-Write Dry-Run Preflight** — verifies exact flash JEDEC ID (`51 40 14` = `MD25D80`), confirms `NorFwsc` RAM readback, and checks `FWSC_INIT` status `0` before erasing a single sector.
+4. **Hardware-Cache Acceptance Check** — after writing `BREC`, `LFI`, and `MBREC`, re-initializes the hardware cache with eFuse descrambling and verifies `MBREC` byte-for-byte, `LFI` byte-for-byte, and `BREC` header/overall checksums.
+
+---
+
+## Download & Quick Start
+
+Grab the latest pre-built release from **[Releases](https://github.com/mikemaz-dev/MiMute/releases/latest)**:
+
+- **macOS (Apple Silicon):** `MiMute-macOS-arm64.dmg` — open the disk image and drag **MiMute** to `Applications`.
+  > Because open-source builds are ad-hoc signed without a paid Apple Developer certificate, on first launch right-click `MiMute.app` → **Open**, or run:
+  > ```bash
+  > xattr -cr /Applications/MiMute.app
+  > ```
+- **Windows (x64):** `MiMute-Windows-x64.exe` — portable single executable. On first use, install the **WinUSB** driver for `10d6:10d6` using [Zadig](https://zadig.akeo.ie/).
+
+### Entering ADFU Mode (`10d6:10d6`)
+
+1. Unplug USB-C and make sure the speaker is **powered OFF**.
 2. Hold **Volume Down (`−`)** and plug a **USB-C data cable** directly into your computer.
-3. Hold for 3–5 seconds and release. On macOS, click **Allow** when prompted for USB accessory access.
-4. MiMute's bottom status dot will turn emerald green (`ADFU Connected`).
+3. Keep holding for 3–5 seconds and release. On macOS, click **Allow** if prompted for USB accessory access.
+4. The status indicator in MiMute turns emerald green: **`ADFU Connected`**.
 
-> **Tip after flashing:** Unplug USB-C. If the speaker doesn't wake right away, hold **Power for 12 seconds** (PMU hard reset), then turn on normally. If Bluetooth doesn't auto-reconnect (especially after renaming), choose *Forget This Device* on your host and hold the speaker's Bluetooth button for 3 seconds.
+> **After flashing:** unplug USB-C. If the speaker stays asleep in its RAM session, hold **Power for 12 seconds** (PMU hard reset), then turn it on normally. If your Mac or phone doesn't auto-reconnect over Bluetooth (especially after renaming), click *Forget This Device* and hold the speaker's Bluetooth button for 3 seconds to pair cleanly.
+
+---
+
+## Project Structure
+
+```text
+MiMute/
+├── mimute.py                   # Entry point & macOS bundle/app identity setup
+├── MiMute.spec                 # Optimized PyInstaller spec (macOS .app + Windows .exe)
+├── Makefile                    # Compiles native macOS IOKit C bridge
+├── native/
+│   └── adfu_iokit.c            # Native macOS IOKit USB bulk transport (zero sudo)
+├── core/
+│   ├── usb_transport.py        # ADFU/ADFUS protocol + MIPS32 XIP stub assembler
+│   ├── firmware_ops.py         # Backup, TTS v2 codec, LFI builder, dry-run, flash+verify
+│   ├── config_ops.py           # Fingerprint-verified in-place CONFIG.BIN reader/patcher
+│   ├── sdk_bootstrap.py        # Pure-Python HTTPS SDK downloader + XOR-0x38 FAT32 decoder
+│   ├── audio_preview.py        # Non-blocking WAV preview (afplay / winsound / paplay)
+│   └── paths.py                # Frozen-bundle & OS-native app data path resolver
+├── ui/
+│   ├── main_window.py          # 7-view studio window + native macOS menu bar
+│   ├── widgets.py              # Custom animations, sliders, drag-and-drop zone, toggles
+│   ├── theme.py                # Obsidian monochrome QSS design system
+│   └── i18n.py                 # Live RU / EN localization dictionary
+├── assets/
+│   ├── MiMute.icns / .ico      # Retina macOS squircle & Windows multi-size app icons
+│   ├── icons.py                # 2x Retina vector SVG icon renderer
+│   └── presets/                # Original MIT-licensed synthesized startup/event chimes
+└── .github/workflows/
+    └── build.yml               # Automated macOS (.dmg/.zip) + Windows (.exe) releases
+```
 
 ---
 
 ## Build from Source
 
-### macOS
+### macOS (Apple Silicon)
 ```bash
+git clone https://github.com/mikemaz-dev/MiMute.git
+cd MiMute
 make
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt pyinstaller
 .venv/bin/python mimute.py
 
-# Optional: build standalone MiMute.app
+# Build standalone signed MiMute.app (~73 MB app / ~29 MB DMG)
 .venv/bin/pyinstaller --noconfirm MiMute.spec
+codesign --force --deep --sign - dist/MiMute.app
 ```
 
-### Windows
+### Windows (x64)
 ```powershell
+git clone https://github.com/mikemaz-dev/MiMute.git
+cd MiMute
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt pyinstaller libusb-package
 .venv\Scripts\python mimute.py
 
-# Optional: build portable MiMute.exe
+# Build portable single-file MiMute.exe
 .venv\Scripts\pyinstaller --noconfirm MiMute.spec
 ```
 
 ---
 
-## Clean-Room & Safety
+## Clean-Room Policy & Acknowledgements
 
-- Proprietary Actions SDK loaders (`ADFUS.BIN`, `NorHwsc.bin`, `NorFwsc.bin`, `nor_id.bin`) are **never committed** to this repository — MiMute downloads them on demand from the public Actions ATS2819 SDK repository and verifies every file against pinned `SHA-256` digests.
-- All built-in startup/event chimes are 100% original MIT-licensed synthesized audio.
-- Built on top of community research from [easmith/ats2819-notes](https://github.com/easmith/ats2819-notes) and [mikemaz-dev/xiaomi-mdz36db-firmware](https://github.com/mikemaz-dev/xiaomi-mdz36db-firmware).
+- **Zero proprietary binaries in git:** Actions SDK loaders (`ADFUS.BIN`, `NorHwsc.bin`, `NorFwsc.bin`, `nor_id.bin`) are never redistributed in this repository — MiMute fetches them on demand and verifies every file by SHA-256.
+- **100% original audio assets:** all bundled chime presets are synthetically generated under the MIT License.
+- Standing on the shoulders of community reverse-engineering work in [easmith/ats2819-notes](https://github.com/easmith/ats2819-notes) and our companion CLI research repo [mikemaz-dev/xiaomi-mdz36db-firmware](https://github.com/mikemaz-dev/xiaomi-mdz36db-firmware).
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+Released under the [MIT License](LICENSE).
