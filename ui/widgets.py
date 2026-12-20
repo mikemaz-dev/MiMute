@@ -98,9 +98,17 @@ class IOSToggleSwitch(QWidget):
     def _set_pos(self, v: float): self._pos = v; self.update()
     thumbPos = Property(float, _get_pos, _set_pos)
 
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and self.isEnabled():
             self.setChecked(not self._checked, animate=True)
+            e.accept()
+            return
         super().mouseReleaseEvent(e)
 
     def paintEvent(self, _):
@@ -142,9 +150,17 @@ class ToggleRow(QWidget):
     def isChecked(self) -> bool: return self.switch.isChecked()
     def setChecked(self, v: bool, animate: bool = True): self.switch.setChecked(v, animate=animate)
 
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and self.isEnabled():
             self.switch.setChecked(not self.switch.isChecked(), animate=True)
+            e.accept()
+            return
         super().mouseReleaseEvent(e)
 
 

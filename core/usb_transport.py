@@ -402,10 +402,24 @@ def start_adfus(adfu: AdfuClient, on_log: Optional[Callable[[str], None]] = None
     if adfu.read_ram(ADFUS_ADDR, len(loader)) != loader:
         raise RuntimeError("ADFUS RAM read-back mismatch.")
     adfu.switch(ADFUS_ADDR)
-    time.sleep(0.3)
-    adfu.drain()
-    if adfu.read_ram(ADFUS_ADDR, len(loader)) != loader:
-        raise RuntimeError("ADFUS post-SWITCH verification failed.")
+    verified = False
+    last_info = ""
+    for attempt in range(3):
+        time.sleep(0.35)
+        adfu.drain()
+        try:
+            got = adfu.read_ram(ADFUS_ADDR, len(loader))
+            if got == loader:
+                verified = True
+                break
+            diffs = sum(1 for a, b in zip(got, loader) if a != b)
+            last_info = f"attempt {attempt + 1}: {diffs}/{len(loader)} B differ (head={got[:8].hex()})"
+            log(f"ADFUS post-SWITCH verify mismatch ({last_info}); retrying...")
+        except Exception as exc:
+            last_info = f"attempt {attempt + 1}: {exc!r}"
+            log(f"ADFUS post-SWITCH read error ({last_info}); retrying...")
+    if not verified:
+        raise RuntimeError(f"ADFUS post-SWITCH verification failed ({last_info}).")
     log("ADFUS service agent running OK.")
 
 

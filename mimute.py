@@ -58,7 +58,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("MiMute")
     app.setApplicationDisplayName("MiMute")
-    app.setApplicationVersion("1.1.0")
+    app.setApplicationVersion("1.1.1")
     app.setOrganizationName("mikemaz-dev")
     app.setOrganizationDomain("mikemaz-dev.github.io")
     app.setStyle("Fusion")

@@ -205,7 +205,7 @@ STRINGS = {
         "m_adfu_guide": "Как войти в режим ADFU…",
         "m_github": "Репозиторий на GitHub",
         "about_body": (
-            "<b>MiMute v1.1.0</b><br><br>"
+            "<b>MiMute v1.1.1</b><br><br>"
             "Утилита для тихой прошивки и настройки Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) по USB-C без разборки.<br><br>"
             "• Полный 2-проходный read-only бэкап (MD25D80 / BY25D80) и откат<br>"
@@ -418,7 +418,7 @@ STRINGS = {
         "m_adfu_guide": "How to Enter ADFU Mode…",
         "m_github": "GitHub Repository",
         "about_body": (
-            "<b>MiMute v1.1.0</b><br><br>"
+            "<b>MiMute v1.1.1</b><br><br>"
             "Firmware studio for Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) over USB-C without disassembly.<br><br>"
             "• Verified 2-pass read-only backup (MD25D80 / BY25D80) &amp; stock recovery<br>"
