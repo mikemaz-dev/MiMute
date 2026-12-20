@@ -12,9 +12,9 @@ datas = [
     (str(ROOT / "assets"), "assets"),
 ]
 binaries = []
-hiddenimports = ["certifi"]
+hiddenimports = ["certifi", "lameenc", "miniaudio", "_miniaudio", "_cffi_backend", "cffi"]
 
-# Always bundle CA certificates so HTTPS SDK download works out-of-the-box everywhere
+# Always bundle CA certificates + built-in audio codecs (lameenc + miniaudio/cffi)
 datas += collect_data_files("certifi")
 
 if IS_MAC:
@@ -110,14 +110,14 @@ if IS_MAC:
         name="MiMute.app",
         icon=str(ROOT / "assets" / "MiMute.icns"),
         bundle_identifier="dev.mikemaz.mimute",
-        version="1.0.1",
+        version="1.1.0",
         info_plist={
             "CFBundleName": "MiMute",
             "CFBundleDisplayName": "MiMute",
             "CFBundleExecutable": "MiMute",
             "CFBundleIdentifier": "dev.mikemaz.mimute",
-            "CFBundleVersion": "1.0.1",
-            "CFBundleShortVersionString": "1.0.1",
+            "CFBundleVersion": "1.1.0",
+            "CFBundleShortVersionString": "1.1.0",
             "LSMinimumSystemVersion": "12.0",
             "LSApplicationCategoryType": "public.app-category.utilities",
             "NSHighResolutionCapable": True,

@@ -41,6 +41,12 @@ QFrame#DangerBanner {
     border-radius: 12px;
 }
 
+QFrame#WarnBanner {
+    background-color: rgba(251, 191, 36, 0.07);
+    border: 1px solid rgba(251, 191, 36, 0.26);
+    border-radius: 12px;
+}
+
 QFrame#ListShell {
     background-color: #101014;
     border: 1px solid #1E1E25;
@@ -249,6 +255,43 @@ QLineEdit#ModernInput:focus {
 QLineEdit#ModernInput:disabled {
     color: #52525B;
     border-color: #1C1C22;
+}
+
+/* Monochrome obsidian ComboBox (profile selector) */
+QComboBox#ModernCombo {
+    background-color: #14141A;
+    color: #F4F4F5;
+    border: 1px solid #262632;
+    border-radius: 8px;
+    padding: 5px 28px 5px 11px;
+    font-size: 12.5px;
+    min-height: 20px;
+}
+QComboBox#ModernCombo:hover {
+    border-color: #38384A;
+    background-color: #181820;
+}
+QComboBox#ModernCombo:focus {
+    border-color: #A855F7;
+}
+QComboBox#ModernCombo::drop-down {
+    border: none;
+    width: 24px;
+}
+QComboBox#ModernCombo::down-arrow {
+    image: none;
+    width: 0px;
+    height: 0px;
+}
+QComboBox#ModernCombo QAbstractItemView {
+    background-color: #14141A;
+    color: #F4F4F5;
+    border: 1px solid #2C2C38;
+    border-radius: 8px;
+    padding: 4px;
+    selection-background-color: #252533;
+    selection-color: #FFFFFF;
+    outline: 0;
 }
 
 /* Monochrome PurpleFlow/Raycast Slider */

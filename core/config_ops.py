@@ -3,9 +3,25 @@
 All modifications are STRICTLY IN-PLACE (CONFIG.BIN stays the exact same 8,896-byte length),
 so zero other firmware files or boot records move.
 """
+import hashlib
 import struct
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
+
+# Exact clean-room fingerprint of init_btengine_vram_info() (284 B) in MDZ-36-DB v0.34 COMMON.DRV.
+# Patch makes boot load BTSTACK_DEVICE_NAME (ID 145) from CONFIG.BIN into RAM while preserving
+# the factory MAC in VRAM and skipping sys_vm_write when VRAM is already valid (zero VRAM writes,
+# 100% reversible on stock restore).
+_BT_INIT_ANCHOR = bytes.fromhex("f6644db3016d409b05d54a6e006d40ea")
+_BT_INIT_LEN = 284
+_BT_INIT_STOCK_SHA256 = "950167f6dc56dae133422a507d6596f098ad6c3cc17b9f72558929773118ddd2"
+_BT_INIT_PATCHED_SHA256 = "6a046b216b9bd540817ff6745308834432ecff4ab3146274684364a781dd5415"
+_BT_SITE1_REL = 0x22   # bteqz +0x79 (return) -> bteqz +0x21 (load names from CONFIG.BIN)
+_BT_SITE1_ORIG = bytes.fromhex("7960")
+_BT_SITE1_NEW = bytes.fromhex("2160")
+_BT_SITE2_REL = 0xF2   # debug printf -> lw $v0, 0x14($sp); bnez $v0, return; 4x nop
+_BT_SITE2_ORIG = bytes.fromhex("14b7b167409f090c40ea084d")
+_BT_SITE2_NEW = bytes.fromhex("0592102a0065006500650065")
 
 
 @dataclass
@@ -165,3 +181,43 @@ def patch_config_bin(cfg_bin: bytes, desired: SpeakerConfig) -> Tuple[bytes, lis
 
     assert len(buf) == len(cfg_bin)
     return bytes(buf), changes
+
+
+def _find_bt_init_offset(common_drv: bytes) -> Optional[Tuple[int, str]]:
+    """Return (offset, 'stock'|'patched') if COMMON.DRV matches exact verified SHA-256."""
+    start = 0
+    while True:
+        pos = common_drv.find(_BT_INIT_ANCHOR, start)
+        if pos < 0 or pos + _BT_INIT_LEN > len(common_drv):
+            return None
+        digest = hashlib.sha256(common_drv[pos : pos + _BT_INIT_LEN]).hexdigest()
+        if digest == _BT_INIT_STOCK_SHA256:
+            return pos, "stock"
+        if digest == _BT_INIT_PATCHED_SHA256:
+            return pos, "patched"
+        start = pos + 2
+
+
+def can_patch_bt_name_vram_bypass(common_drv: bytes) -> bool:
+    return _find_bt_init_offset(common_drv) is not None
+
+
+def patch_common_drv_bt_name(common_drv: bytes) -> Tuple[bytes, bool]:
+    """Patch verified COMMON.DRV in-place so BT name is always loaded from CONFIG.BIN without touching VRAM MAC.
+
+    Returns (new_common_drv_bytes, applied_or_already_present).
+    """
+    found = _find_bt_init_offset(common_drv)
+    if found is None:
+        return common_drv, False
+    pos, state = found
+    if state == "patched":
+        return common_drv, True
+    buf = bytearray(common_drv)
+    assert buf[pos + _BT_SITE1_REL : pos + _BT_SITE1_REL + 2] == _BT_SITE1_ORIG
+    assert buf[pos + _BT_SITE2_REL : pos + _BT_SITE2_REL + 12] == _BT_SITE2_ORIG
+    buf[pos + _BT_SITE1_REL : pos + _BT_SITE1_REL + 2] = _BT_SITE1_NEW
+    buf[pos + _BT_SITE2_REL : pos + _BT_SITE2_REL + 12] = _BT_SITE2_NEW
+    assert hashlib.sha256(buf[pos : pos + _BT_INIT_LEN]).hexdigest() == _BT_INIT_PATCHED_SHA256
+    assert len(buf) == len(common_drv)
+    return bytes(buf), True

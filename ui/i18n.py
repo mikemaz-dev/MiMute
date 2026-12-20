@@ -61,6 +61,24 @@ STRINGS = {
         "s2_btn_next": "Настроить звук →",
         "s2_backup_ok": "Подтверждённый бэкап: FW v{fw} • {files} файлов",
         "s2_backup_none": "Бэкап ещё не снят",
+        "s2_label_lbl": "Метка колонки (необязательно)",
+        "s2_label_ph": "Например: спальня, синяя, кухня — добавится в имя файла бэкапа",
+        "s2_storage_title": "Обнаружен режим USB Storage (10d6:1101)",
+        "s2_storage_desc": "Колонка определилась как USB Storage вместо ADFU (часто на FW v0.36). MiMute отправит сервисную команду 0xCB по USB. На Windows при необходимости выберите 10D6:1101 в Zadig → WinUSB.",
+        "s2_btn_switch_adfu": "Перевести в ADFU",
+        "s2_switch_ok": "Команда отправлена — ждём ADFU (10d6:10d6)…",
+        "s2_switch_fail": "Нет доступа к 10d6:1101 (на Windows поставьте WinUSB для 10D6:1101 через Zadig → Options → List All Devices, затем нажмите ещё раз).",
+        # Profiles
+        "prof_label": "Профиль настроек",
+        "prof_autosave": "Автосохранение включено",
+        "prof_current": "Текущие настройки",
+        "prof_save_btn": "Сохранить…",
+        "prof_del_btn": "Удалить",
+        "prof_save_title": "Сохранить профиль",
+        "prof_save_prompt": "Название профиля (сохранит звуки и настройки CONFIG.BIN; прошивку каждой колонки MiMute всё равно патчит поверх её собственного бэкапа):",
+        "prof_saved": "Профиль «{name}» сохранён",
+        "prof_loaded": "Загружен профиль «{name}»",
+        "prof_deleted": "Профиль «{name}» удалён",
         # Sound (Feature 2)
         "s3_title": "Звук и события",
         "s3_sub": "Настройте звук включения, его точную громкость и поведение остальных голосовых подсказок.",
@@ -75,16 +93,16 @@ STRINGS = {
         "p_silent_badge": "100% тихо",
         "p_silent_desc": "Вообще без звука при включении",
         "p_custom_name": "Свой аудиофайл",
-        "p_custom_badge": "WAV / MP3 / M4A",
-        "p_custom_desc": "Перетащите любой короткий звук — MiMute сам обрежет тишину и подгонит уровень",
-        "s3_vol_title": "Громкость звука включения",
+        "p_custom_badge": "WAV / MP3 / FLAC / OGG",
+        "p_custom_desc": "Перетащите любой короткий звук — встроенный кодек сам обрежет тишину и подгонит уровень",
+        "s3_vol_title": "Громкость звука включения (и своих клипов)",
         "s3_vol_night": "-25 дБ • Ночь",
         "s3_vol_opt": "-21 дБ • Оптимум",
         "s3_vol_day": "-17 дБ • День",
         "s3_vol_test": "Прослушать",
-        "s3_drop_hint": "Перетащите WAV, MP3, M4A или AIFF сюда — или нажмите, чтобы выбрать файл",
+        "s3_drop_hint": "Перетащите WAV, MP3, FLAC, OGG или M4A сюда — или нажмите, чтобы выбрать файл",
         "s3_drop_loaded": "Выбран файл: {name}  (можно перетащить другой)",
-        "s3_sec_events": "ОСТАЛЬНЫЕ СОБЫТИЯ (ВМЕСТО РЕЧИ)",
+        "s3_sec_events": "ОСТАЛЬНЫЕ СОБЫТИЯ (ВМЕСТО РЕЧИ — МОЖНО ПЕРЕТАЩИТЬ СВОЙ ФАЙЛ)",
         "ev_pwroff": "Выключение (Power Off)",
         "ev_bt": "Bluetooth подключён",
         "ev_batt": "Низкий заряд (Battery Low)",
@@ -92,6 +110,9 @@ STRINGS = {
         "ev_soft_off": "Мягкий спад",
         "ev_soft_bt": "Тихий тап",
         "ev_soft_batt": "Мягкий импульс",
+        "ev_custom": "Свой…",
+        "ev_custom_pick": "Выбрать файл…",
+        "s3_preview_err": "Ошибка аудио: {err}",
         "s3_keep_digits": "Сохранить озвучку версии (цифры 0–9 по «+» и «−»)",
         "s3_keep_beeps": "Сохранить чистые системные сигналы без речи (ID 43, 44, 47)",
         "s3_btn_settings": "Настройки колонки →",
@@ -104,6 +125,8 @@ STRINGS = {
         "cfg_bt_desc": "Как колонка отображается в списке Bluetooth на Mac, iPhone и Android (до {max} латинских символов). После смены имени нажмите «Забыть устройство» и подключите заново.",
         "cfg_bt_placeholder": "Mi Portable BT Speaker 16W",
         "cfg_bt_ascii_err": "Используйте только латиницу, цифры и базовые знаки (ASCII).",
+        "cfg_bt_vram_ok": "Смена имени поддерживается на вашей FW v{fw}: заводской MAC в VRAM не трогается, в VRAM ничего не записывается, а откат на оригинал сразу вернёт заводское имя. Важно: для стереопары TWS у двух колонок должно быть одинаковое имя.",
+        "cfg_bt_vram_note": "Примечание: на этой ревизии прошивки имя Bluetooth кэшируется в защищённой области VRAM (вместе с MAC-адресом). Изменение имени в CONFIG.BIN не перезапишет VRAM — таймеры и громкость применяются сразу.",
         "cfg_timer_hdr": "Таймеры автовыключения",
         "cfg_timer_desc": "Заводская колонка выключается через 9 минут простоя. Можно увеличить до 120 минут.",
         "cfg_idle_lbl": "Автовыключение при простое (пауза)",
@@ -182,12 +205,12 @@ STRINGS = {
         "m_adfu_guide": "Как войти в режим ADFU…",
         "m_github": "Репозиторий на GitHub",
         "about_body": (
-            "<b>MiMute v1.0.1</b><br><br>"
+            "<b>MiMute v1.1.0</b><br><br>"
             "Утилита для тихой прошивки и настройки Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) по USB-C без разборки.<br><br>"
-            "• Полный 2-проходный read-only бэкап и откат<br>"
-            "• Настройка звуков событий и громкости (TTS_RC.LIB)<br>"
-            "• Имя Bluetooth, автовыключение и громкость (CONFIG.BIN)<br><br>"
+            "• Полный 2-проходный read-only бэкап (MD25D80 / BY25D80) и откат<br>"
+            "• Встроенный аудиокодек (WAV/MP3/FLAC/OGG) для всех 4 событий<br>"
+            "• Автосохранение и профили настроек, таймеры и громкость (CONFIG.BIN)<br><br>"
             "Лицензия: MIT • github.com/mikemaz-dev"
         ),
     },
@@ -251,6 +274,24 @@ STRINGS = {
         "s2_btn_next": "Customize Sound →",
         "s2_backup_ok": "Verified backup: FW v{fw} • {files} files",
         "s2_backup_none": "No backup taken yet",
+        "s2_label_lbl": "Speaker label (optional)",
+        "s2_label_ph": "e.g. bedroom, blue, kitchen — added to the backup filename",
+        "s2_storage_title": "USB Storage mode detected (10d6:1101)",
+        "s2_storage_desc": "The speaker enumerated as USB Storage instead of ADFU (common on FW v0.36). MiMute can send the Actions 0xCB switch command over USB. On Windows, bind 10D6:1101 to WinUSB in Zadig if needed.",
+        "s2_btn_switch_adfu": "Switch to ADFU",
+        "s2_switch_ok": "Switch command sent — waiting for ADFU (10d6:10d6)…",
+        "s2_switch_fail": "Cannot open 10d6:1101 (on Windows, bind 10D6:1101 to WinUSB in Zadig → Options → List All Devices, then try again).",
+        # Profiles
+        "prof_label": "Settings profile",
+        "prof_autosave": "Auto-save enabled",
+        "prof_current": "Current settings",
+        "prof_save_btn": "Save…",
+        "prof_del_btn": "Delete",
+        "prof_save_title": "Save Profile",
+        "prof_save_prompt": "Profile name (stores sound & CONFIG.BIN choices only — each speaker is always patched on top of its own verified backup):",
+        "prof_saved": "Saved profile “{name}”",
+        "prof_loaded": "Loaded profile “{name}”",
+        "prof_deleted": "Deleted profile “{name}”",
         # Sound
         "s3_title": "Sound & Events",
         "s3_sub": "Choose your startup sound, dial in exact loudness, and customize every other event.",
@@ -265,16 +306,16 @@ STRINGS = {
         "p_silent_badge": "100% Mute",
         "p_silent_desc": "Zero audio when turning on",
         "p_custom_name": "Custom Audio File",
-        "p_custom_badge": "WAV / MP3 / M4A",
-        "p_custom_desc": "Drop any short clip — MiMute auto-trims silence and normalizes peak loudness",
-        "s3_vol_title": "Startup Sound Loudness",
+        "p_custom_badge": "WAV / MP3 / FLAC / OGG",
+        "p_custom_desc": "Drop any short clip — built-in codec auto-trims silence and normalizes peak loudness",
+        "s3_vol_title": "Startup & Custom Clip Loudness",
         "s3_vol_night": "-25 dB • Night",
         "s3_vol_opt": "-21 dB • Optimal",
         "s3_vol_day": "-17 dB • Daytime",
         "s3_vol_test": "Preview",
-        "s3_drop_hint": "Drop WAV, MP3, M4A, or AIFF here — or click to browse",
+        "s3_drop_hint": "Drop WAV, MP3, FLAC, OGG, or M4A here — or click to browse",
         "s3_drop_loaded": "Selected: {name}  (drop another file to replace)",
-        "s3_sec_events": "OTHER EVENTS (REPLACING SPEECH)",
+        "s3_sec_events": "OTHER EVENTS (REPLACING SPEECH — DRAG & DROP SUPPORTED)",
         "ev_pwroff": "Power Off",
         "ev_bt": "Bluetooth Connected",
         "ev_batt": "Battery Low",
@@ -282,6 +323,9 @@ STRINGS = {
         "ev_soft_off": "Soft Descend",
         "ev_soft_bt": "Soft Tap",
         "ev_soft_batt": "Gentle Pulse",
+        "ev_custom": "Custom…",
+        "ev_custom_pick": "Choose file…",
+        "s3_preview_err": "Audio error: {err}",
         "s3_keep_digits": "Keep version digits 0–9 (spoken when holding + and −)",
         "s3_keep_beeps": "Keep pure non-speech system beeps (IDs 43, 44, 47)",
         "s3_btn_settings": "Speaker Settings →",
@@ -294,6 +338,8 @@ STRINGS = {
         "cfg_bt_desc": "Name shown in Bluetooth menus on Mac, iPhone, and Android (up to {max} ASCII chars). After renaming, choose Forget This Device and re-pair.",
         "cfg_bt_placeholder": "Mi Portable BT Speaker 16W",
         "cfg_bt_ascii_err": "Use ASCII characters only (A–Z, 0–9, spaces, - _ .).",
+        "cfg_bt_vram_ok": "Live Bluetooth rename supported on FW v{fw}: your factory MAC in VRAM stays untouched, nothing is written to VRAM, and restoring stock immediately reverts the name. Note: TWS stereo pairing requires two speakers to share the same name.",
+        "cfg_bt_vram_note": "Note: on this firmware revision Bluetooth name is cached in protected VRAM (alongside factory MAC). Editing CONFIG.BIN will not overwrite VRAM — timers and startup volume apply immediately.",
         "cfg_timer_hdr": "Auto Power-Off Timers",
         "cfg_timer_desc": "Factory firmware shuts off after 9 minutes idle. Extend up to 120 minutes.",
         "cfg_idle_lbl": "Idle auto-off timer (paused playback)",
@@ -372,12 +418,12 @@ STRINGS = {
         "m_adfu_guide": "How to Enter ADFU Mode…",
         "m_github": "GitHub Repository",
         "about_body": (
-            "<b>MiMute v1.0.1</b><br><br>"
+            "<b>MiMute v1.1.0</b><br><br>"
             "Firmware studio for Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) over USB-C without disassembly.<br><br>"
-            "• Verified 2-pass read-only backup &amp; stock recovery<br>"
-            "• Per-event sounds &amp; real-time loudness tuning (TTS_RC.LIB)<br>"
-            "• Bluetooth name, auto-off timers &amp; startup volume (CONFIG.BIN)<br><br>"
+            "• Verified 2-pass read-only backup (MD25D80 / BY25D80) &amp; stock recovery<br>"
+            "• Built-in cross-platform audio codec (WAV/MP3/FLAC/OGG) for all 4 events<br>"
+            "• Auto-save &amp; named profiles, auto-off timers &amp; startup volume (CONFIG.BIN)<br><br>"
             "MIT License • github.com/mikemaz-dev"
         ),
     },

@@ -8,7 +8,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPen
 from PySide6.QtWidgets import (
-    QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QProgressBar,
+    QComboBox, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QProgressBar,
     QPushButton, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -353,6 +353,7 @@ class RaycastSoundRow(QFrame):
         self.play_btn = QPushButton()
         self.play_btn.setFixedSize(30, 30)
         self.play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.play_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.play_btn.setIcon(render_icon("play", "#E4E4E7", 12))
         self.play_btn.setStyleSheet(
             "QPushButton { background: #1B1B22; border: 1px solid #2A2A35; border-radius: 15px; }"
@@ -480,6 +481,7 @@ class AnimatedProgress(QWidget):
 class SegmentedChipBar(QWidget):
     """Compact monochrome segmented option chips (Raycast-style)."""
     changed = Signal(object)
+    clicked_value = Signal(object)
 
     def __init__(self, options: List[Tuple[object, str]], parent=None):
         super().__init__(parent)
@@ -492,10 +494,15 @@ class SegmentedChipBar(QWidget):
             b = QPushButton(text)
             b.setObjectName("ChipBtn")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _=False, v=val: self.setValue(v, emit=True))
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.clicked.connect(lambda _=False, v=val: self._on_btn_click(v))
             lay.addWidget(b)
             self._btns.append((val, b))
         self._refresh()
+
+    def _on_btn_click(self, val):
+        self.clicked_value.emit(val)
+        self.setValue(val, emit=True)
 
     def value(self):
         return self._value
@@ -692,25 +699,51 @@ class AudioDropZone(QFrame):
 
 
 class EventModeRow(QFrame):
-    """Per-event row: Event name | [Silent | Soft] segmented bar | circular play preview."""
+    """Per-event row: Event name (+ optional custom file pill) | [Silent | Soft | Custom] | play preview."""
     mode_changed = Signal(str)
+    custom_pick_requested = Signal()
+    file_dropped = Signal(Path)
     preview_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setStyleSheet("EventModeRow { background: transparent; border-bottom: 1px solid #18181F; }")
+        self.setAcceptDrops(True)
+        self._dragging = False
+        self._refresh_border()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(2, 9, 2, 9)
         lay.setSpacing(10)
 
+        left = QVBoxLayout()
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(3)
         self.label = QLabel()
         self.label.setStyleSheet("font-size: 13px; color: #E4E4E7; background: transparent; border: none;")
-        self.chips = SegmentedChipBar([("silent", "Silent"), ("soft", "Soft")])
+        self.file_btn = QPushButton()
+        self.file_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.file_btn.setStyleSheet(
+            "QPushButton { background: rgba(168, 85, 247, 0.10); color: #D8B4FE; "
+            "border: 1px solid rgba(168, 85, 247, 0.28); border-radius: 5px; "
+            "padding: 1px 7px; font-size: 11px; text-align: left; }"
+            "QPushButton:hover { background: rgba(168, 85, 247, 0.20); color: #FFFFFF; }"
+        )
+        self.file_btn.setVisible(False)
+        self.file_btn.clicked.connect(self.custom_pick_requested.emit)
+        left.addWidget(self.label)
+        f_row = QHBoxLayout()
+        f_row.setContentsMargins(0, 0, 0, 0)
+        f_row.addWidget(self.file_btn)
+        f_row.addStretch(1)
+        left.addLayout(f_row)
+
+        self.chips = SegmentedChipBar([("silent", "Silent"), ("soft", "Soft"), ("custom", "Custom…")])
+        self.chips.clicked_value.connect(self._on_chip_clicked)
         self.chips.changed.connect(lambda v: self.mode_changed.emit(str(v)))
 
         self.play_btn = QPushButton()
         self.play_btn.setFixedSize(28, 28)
         self.play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.play_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.play_btn.setIcon(render_icon("play", "#E4E4E7", 11))
         self.play_btn.setStyleSheet(
             "QPushButton { background: #1A1A22; border: 1px solid #2A2A35; border-radius: 14px; }"
@@ -718,19 +751,91 @@ class EventModeRow(QFrame):
         )
         self.play_btn.clicked.connect(self.preview_requested.emit)
 
-        lay.addWidget(self.label, 1)
+        lay.addLayout(left, 1)
         lay.addWidget(self.chips)
         lay.addWidget(self.play_btn)
 
-    def setCopy(self, label: str, silent_txt: str, soft_txt: str):
+    def _on_chip_clicked(self, val):
+        if str(val) == "custom" and self.mode() == "custom":
+            self.custom_pick_requested.emit()
+
+    def _refresh_border(self):
+        if self._dragging:
+            self.setStyleSheet(
+                "EventModeRow { background: rgba(168, 85, 247, 0.10); "
+                "border: 1px dashed #A855F7; border-radius: 8px; }"
+            )
+        else:
+            self.setStyleSheet("EventModeRow { background: transparent; border-bottom: 1px solid #18181F; }")
+
+    def setCopy(self, label: str, silent_txt: str, soft_txt: str, custom_txt: str = "Custom…"):
         self.label.setText(label)
-        self.chips.setLabels([silent_txt, soft_txt])
+        self.chips.setLabels([silent_txt, soft_txt, custom_txt])
+
+    def setCustomFile(self, filename: Optional[str], pick_hint: str = ""):
+        if filename:
+            short = filename if len(filename) <= 30 else filename[:27] + "…"
+            self.file_btn.setText(f"♪ {short}")
+            self.file_btn.setVisible(self.mode() == "custom")
+        elif self.mode() == "custom" and pick_hint:
+            self.file_btn.setText(pick_hint)
+            self.file_btn.setVisible(True)
+        else:
+            self.file_btn.setVisible(False)
 
     def mode(self) -> str:
         return str(self.chips.value())
 
     def setMode(self, m: str):
         self.chips.setValue(m, emit=False)
+
+    def _extract_audio(self, urls) -> Optional[Path]:
+        for u in urls:
+            p = Path(u.toLocalFile())
+            if p.is_file() and p.suffix.lower() in AudioDropZone.ALLOWED_EXT:
+                return p
+        return None
+
+    def dragEnterEvent(self, e: QDragEnterEvent):
+        if e.mimeData().hasUrls() and self._extract_audio(e.mimeData().urls()):
+            self._dragging = True
+            self._refresh_border()
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragLeaveEvent(self, _):
+        self._dragging = False
+        self._refresh_border()
+
+    def dropEvent(self, e: QDropEvent):
+        self._dragging = False
+        self._refresh_border()
+        p = self._extract_audio(e.mimeData().urls())
+        if p:
+            self.file_dropped.emit(p)
+            e.acceptProposedAction()
+
+
+class ObsidianComboBox(QComboBox):
+    """QComboBox with crisp anti-aliased vector chevron (works identically on macOS & Windows)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("ModernCombo")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        pen = QPen(QColor("#A1A1AA"), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        cx = self.width() - 14.0
+        cy = self.height() / 2.0 + 0.5
+        p.drawLine(int(cx - 3.5), int(cy - 1.5), int(cx), int(cy + 2.0))
+        p.drawLine(int(cx), int(cy + 2.0), int(cx + 3.5), int(cy - 1.5))
+        p.end()
 
 
 class PassportTile(QFrame):

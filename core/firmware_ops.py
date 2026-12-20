@@ -11,7 +11,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
-from core.config_ops import SpeakerConfig, parse_speaker_config, patch_config_bin
+from core.config_ops import (
+    SpeakerConfig, can_patch_bt_name_vram_bypass, parse_speaker_config,
+    patch_common_drv_bt_name, patch_config_bin,
+)
 from core.paths import backups_dir, builds_dir, presets_dir
 from core.sdk_bootstrap import EXPECTED_SHA256, loader_path
 from core.usb_transport import (
@@ -24,6 +27,7 @@ MBREC_END = 0x0400
 BREC_OFF = 0x0FC0
 TTS_NAME = b"TTS_RC  LIB"
 CFG_NAME = b"CONFIG  BIN"
+COMMON_NAME = b"COMMON  DRV"
 FRAME_SIZE = 72
 AUDIO_START = 0x400
 
@@ -79,6 +83,7 @@ class FirmwareReport:
     files: List[LfiFileEntry]
     tts_active_slots: int
     is_already_patched: bool
+    bt_name_patch_supported: bool = False
 
 
 @dataclass
@@ -86,9 +91,12 @@ class SoundOptions:
     poweron_preset: str = "soft_jbl"     # soft_jbl | warm_drop | silent | custom
     poweron_db: int = -21                # -30 .. -12 dBFS
     custom_audio: Optional[Path] = None
-    poweroff_mode: str = "silent"        # silent | soft
-    bt_conn_mode: str = "silent"         # silent | soft
-    batt_low_mode: str = "silent"        # silent | soft
+    poweroff_mode: str = "silent"        # silent | soft | custom
+    poweroff_audio: Optional[Path] = None
+    bt_conn_mode: str = "silent"         # silent | soft | custom
+    bt_conn_audio: Optional[Path] = None
+    batt_low_mode: str = "silent"        # silent | soft | custom
+    batt_low_audio: Optional[Path] = None
     keep_digits: bool = False
     keep_beeps: bool = False
 
@@ -214,11 +222,14 @@ def inspect_firmware_details(path: Path) -> FirmwareReport:
         if (w1_sil & 0xFFFFF) == 4 * FRAME_SIZE:
             already_patched = True
 
-    return FirmwareReport(info, cfg, files, active_slots, already_patched)
+    common_found = _find_lfi_file(img, lfi_base, COMMON_NAME)
+    bt_bypass_ok = can_patch_bt_name_vram_bypass(common_found[2]) if common_found else False
+
+    return FirmwareReport(info, cfg, files, active_slots, already_patched, bt_bypass_ok)
 
 
 def extract_all_tts_clips(backup_path: Path, out_dir: Path) -> int:
-    """Decompress all Actions v2 TTS_RC.LIB audio clips to MP3 (and WAV on macOS)."""
+    """Decompress all Actions v2 TTS_RC.LIB audio clips to MP3 and 16 kHz WAV (cross-platform)."""
     info = inspect_logical_image(backup_path)
     img = backup_path.read_bytes()
     found = _find_lfi_file(img, info.lfi_base, TTS_NAME)
@@ -226,11 +237,9 @@ def extract_all_tts_clips(backup_path: Path, out_dir: Path) -> int:
         raise RuntimeError("TTS_RC.LIB not found in image.")
     tts = found[2]
     mp3_dir = out_dir / "mp3"
-    mp3_dir.mkdir(parents=True, exist_ok=True)
-    has_af = bool(shutil.which("afconvert"))
     wav_dir = out_dir / "wav"
-    if has_af:
-        wav_dir.mkdir(parents=True, exist_ok=True)
+    mp3_dir.mkdir(parents=True, exist_ok=True)
+    wav_dir.mkdir(parents=True, exist_ok=True)
 
     count = 0
     for slot in range(0, (AUDIO_START - 16) // 8):
@@ -252,13 +261,11 @@ def extract_all_tts_clips(backup_path: Path, out_dir: Path) -> int:
         stem = f"{pid:02d}_{lbl}"
         mp3_p = mp3_dir / f"{stem}.mp3"
         mp3_p.write_bytes(bytes(out))
-        if has_af:
-            subprocess.run(
-                ["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(mp3_p), str(wav_dir / f"{stem}.wav")],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+        try:
+            samples = _decode_audio_to_16k_mono(mp3_p)
+            _write_16k_wav(wav_dir / f"{stem}.wav", samples)
+        except Exception:
+            pass
         count += 1
     return count
 
@@ -278,6 +285,7 @@ def dump_stock_backup(
     on_progress: Optional[Callable[[int, str], None]] = None,
     on_log: Optional[Callable[[str], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
+    label: str = "",
 ) -> BackupInfo:
     log = on_log or (lambda _: None)
     prog = on_progress or (lambda *_: None)
@@ -316,7 +324,9 @@ def dump_stock_backup(
 
         prog(96, "Validating all firmware checksums…")
         ts = time.strftime("%Y%m%d_%H%M%S")
-        out_path = backups_dir() / f"mdz36db_backup_{ts}.bin"
+        safe_lbl = "".join(c if c.isalnum() or c in "-_" else "_" for c in label.strip()).strip("_")[:24]
+        fname = f"mdz36db_{safe_lbl}_backup_{ts}.bin" if safe_lbl else f"mdz36db_backup_{ts}.bin"
+        out_path = backups_dir() / fname
         out_path.write_bytes(passes[0][0])
         info = inspect_logical_image(out_path)
         os.chmod(out_path, 0o444)
@@ -352,37 +362,80 @@ def _find_lame() -> Optional[Path]:
     return Path(p) if Path(p).is_file() else None
 
 
-def _convert_any_audio_to_16k_wav(src: Path, dst_wav: Path, peak_db: Optional[float] = None):
-    """Convert WAV/MP3/M4A/AIFF to mono 16 kHz PCM WAV (trimming silence & normalizing to peak_db)."""
-    tmp = dst_wav.with_name("_tmp_conv.wav")
-    if shutil.which("afconvert"):
-        subprocess.run(
-            ["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(src), str(tmp)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-    elif shutil.which("ffmpeg"):
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", "-sample_fmt", "s16", str(tmp)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-    elif src.suffix.lower() == ".wav":
-        shutil.copyfile(src, tmp)
-    else:
-        raise RuntimeError("Converting MP3/M4A requires macOS afconvert or ffmpeg. Please use a 16 kHz mono WAV.")
+def _has_mp3_encoder() -> bool:
+    try:
+        import lameenc  # noqa: F401
+        return True
+    except Exception:
+        return _find_lame() is not None
 
-    with wave.open(str(tmp), "rb") as wf:
-        sr = wf.getframerate()
-        raw = wf.readframes(wf.getnframes())
-    samples = list(struct.unpack(f"<{len(raw) // 2}h", raw))
-    tmp.unlink(missing_ok=True)
+
+def _write_16k_wav(dst_wav: Path, samples: List[int]):
+    with wave.open(str(dst_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+
+
+def _decode_audio_to_16k_mono(src: Path) -> List[int]:
+    """Decode WAV/MP3/FLAC/OGG natively via bundled miniaudio (plus afconvert/ffmpeg for M4A/AIFF)."""
+    # 1. Built-in cross-platform decoder (works out-of-the-box on Windows & macOS, zero external tools)
+    try:
+        import miniaudio  # type: ignore
+        dec = miniaudio.decode_file(
+            str(src),
+            output_format=miniaudio.SampleFormat.SIGNED16,
+            nchannels=1,
+            sample_rate=16000,
+        )
+        raw = dec.samples.tobytes()
+        if raw:
+            return list(struct.unpack(f"<{len(raw) // 2}h", raw))
+    except Exception:
+        pass
+
+    # 2. Fallback for M4A / AAC / AIFF via macOS afconvert or system ffmpeg
+    tmp = builds_dir() / "_tmp_conv.wav"
+    try:
+        if shutil.which("afconvert"):
+            subprocess.run(
+                ["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(src), str(tmp)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        elif shutil.which("ffmpeg"):
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", "-sample_fmt", "s16", str(tmp)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        else:
+            raise RuntimeError(
+                f"Format '{src.suffix}' is not supported without ffmpeg. "
+                "Please use WAV, MP3, FLAC, or OGG."
+            )
+        with wave.open(str(tmp), "rb") as wf:
+            raw = wf.readframes(wf.getnframes())
+        return list(struct.unpack(f"<{len(raw) // 2}h", raw))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _convert_any_audio_to_16k_wav(src: Path, dst_wav: Path, peak_db: Optional[float] = None):
+    """Convert WAV/MP3/FLAC/OGG/M4A to mono 16 kHz PCM WAV (trimming silence & normalizing to peak_db)."""
+    sr = 16000
+    samples = _decode_audio_to_16k_mono(src)
+    if not samples:
+        raise ValueError(f"Audio file '{src.name}' contains no audio samples.")
 
     # Gentle silence trim at edges (threshold ~ -52 dBFS)
     thresh = 80
     i0 = next((i for i, x in enumerate(samples) if abs(x) > thresh), 0)
     i1 = len(samples) - next((i for i, x in enumerate(reversed(samples)) if abs(x) > thresh), 0)
+    if i1 <= i0:
+        i0, i1 = 0, len(samples)
     pad = int(0.03 * sr)
     samples = [0] * pad + samples[max(0, i0 - pad) : min(len(samples), i1 + pad)] + [0] * pad
-    # Cap custom startup audio to 4 seconds max so TTS_RC.LIB stays compact
+    # Cap custom clips to 4 seconds max so TTS_RC.LIB stays compact
     max_samples = sr * 4
     if len(samples) > max_samples:
         samples = samples[:max_samples]
@@ -393,11 +446,7 @@ def _convert_any_audio_to_16k_wav(src: Path, dst_wav: Path, peak_db: Optional[fl
         sc = target / mx
         samples = [max(-32768, min(32767, int(round(x * sc)))) for x in samples]
 
-    with wave.open(str(dst_wav), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(sr)
-        wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    _write_16k_wav(dst_wav, samples)
 
 
 def render_preview_wav(preset: str, peak_db: int, custom_audio: Optional[Path] = None) -> Optional[Path]:
@@ -411,27 +460,69 @@ def render_preview_wav(preset: str, peak_db: int, custom_audio: Optional[Path] =
         _convert_any_audio_to_16k_wav(custom_audio, out, peak_db=float(peak_db))
         return out
 
-    # Scale our built-in -21 dB reference WAV cleanly to target peak_db
     base_name = "soft_jbl_21db.wav" if preset == "soft_jbl" else "warm_drop_21db.wav"
     src = presets_dir() / base_name
     if not src.is_file():
         return None
     with wave.open(str(src), "rb") as wf:
-        sr = wf.getframerate()
         samples = struct.unpack(f"<{wf.getnframes()}h", wf.readframes(wf.getnframes()))
     mx = max(abs(x) for x in samples) or 1
     target = (10.0 ** (peak_db / 20.0)) * 32767.0
     sc = target / mx
-    scaled = struct.pack(f"<{len(samples)}h", *(max(-32768, min(32767, int(round(x * sc)))) for x in samples))
-    with wave.open(str(out), "wb") as wf:
-        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr); wf.writeframes(scaled)
+    scaled = [max(-32768, min(32767, int(round(x * sc)))) for x in samples]
+    _write_16k_wav(out, scaled)
     return out
 
 
+def render_event_preview_wav(
+    event_key: str,
+    mode: str,
+    custom_audio: Optional[Path] = None,
+    peak_db: int = -21,
+) -> Optional[Path]:
+    """Produce a preview WAV for Power Off / BT Connected / Battery Low (soft preset or custom file)."""
+    if mode == "custom":
+        if not custom_audio or not custom_audio.is_file():
+            return None
+        out = builds_dir() / f"_preview_{event_key}.wav"
+        _convert_any_audio_to_16k_wav(custom_audio, out, peak_db=float(peak_db))
+        return out
+    preset_map = {
+        "poweroff": "poweroff_soft.wav",
+        "bt_conn": "bt_tap_soft.wav",
+        "batt_low": "batt_low_soft.wav",
+    }
+    p = presets_dir() / preset_map[event_key]
+    return p if p.is_file() else None
+
+
 def _encode_wav_to_mp3(wav_path: Path) -> bytes:
+    """Encode a 16 kHz mono 16-bit WAV into exact 72-byte MPEG-2 Layer 3 CBR frames."""
+    # 1. Built-in native LAME via lameenc (zero external tools on Windows & macOS!)
+    try:
+        import lameenc  # type: ignore
+        with wave.open(str(wav_path), "rb") as wf:
+            pcm_bytes = wf.readframes(wf.getnframes())
+        enc = lameenc.Encoder()
+        enc.set_bit_rate(16)
+        enc.set_in_sample_rate(16000)
+        enc.set_out_sample_rate(16000)
+        enc.set_channels(1)
+        enc.set_quality(2)
+        enc.set_vbr(0)
+        enc.silence()
+        raw = _strip_mp3_tags(bytes(enc.encode(pcm_bytes) + enc.flush()))
+        if len(raw) >= FRAME_SIZE and (b"Xing" in raw[:FRAME_SIZE] or b"Info" in raw[:FRAME_SIZE]):
+            raw = raw[FRAME_SIZE:]
+        _check_mp3_frames(raw, wav_path.name)
+        return raw
+    except ImportError:
+        pass
+
+    # 2. Fallback to external lame binary
     lame = _find_lame()
     if not lame:
-        raise RuntimeError("Custom loudness/WAV encoding requires 'lame' (`brew install lame`).")
+        raise RuntimeError("MP3 encoding requires bundled 'lameenc' or installed 'lame'.")
     out_mp3 = builds_dir() / "_enc_tmp.mp3"
     subprocess.run(
         [str(lame), "--silent", "-m", "m", "--cbr", "-b", "16", "--resample", "16",
@@ -443,22 +534,26 @@ def _encode_wav_to_mp3(wav_path: Path) -> bytes:
     return raw
 
 
+def _encode_custom_event_mp3(src: Path, tag: str, peak_db: int, log: Callable[[str], None]) -> bytes:
+    if not src or not src.is_file():
+        raise ValueError(f"Select an audio file for custom {tag}.")
+    wav_p = builds_dir() / f"_custom_{tag}_16k.wav"
+    _convert_any_audio_to_16k_wav(src, wav_p, peak_db=float(peak_db))
+    mp3 = _encode_wav_to_mp3(wav_p)
+    log(f"Encoded custom {tag} ({src.name} @ {peak_db} dB): {len(mp3)} B")
+    return mp3
+
+
 def _resolve_poweron_mp3(opts: SoundOptions, log: Callable[[str], None]) -> Optional[bytes]:
     if opts.poweron_preset == "silent":
         return None
     if opts.poweron_preset == "custom":
         if not opts.custom_audio or not opts.custom_audio.is_file():
             raise ValueError("Select or drop an audio file for Custom Power On.")
-        wav_p = builds_dir() / "_custom_16k.wav"
-        _convert_any_audio_to_16k_wav(opts.custom_audio, wav_p, peak_db=float(opts.poweron_db))
-        mp3 = _encode_wav_to_mp3(wav_p)
-        log(f"Encoded custom Power On ({opts.custom_audio.name} @ {opts.poweron_db} dB): {len(mp3)} B")
-        return mp3
+        return _encode_custom_event_mp3(opts.custom_audio, "poweron", opts.poweron_db, log)
 
-    # Built-in preset: use exact pre-encoded asset if matching (-25, -21, -17) or if lame is unavailable
     exact_map = {-25: "25db", -21: "21db", -17: "17db"}
-    lame = _find_lame()
-    if opts.poweron_db in exact_map or not lame:
+    if opts.poweron_db in exact_map or not _has_mp3_encoder():
         nearest = min(exact_map.keys(), key=lambda d: abs(d - opts.poweron_db))
         fname = f"{opts.poweron_preset}_{exact_map[nearest]}.mp3"
         mp3 = (presets_dir() / fname).read_bytes()
@@ -466,7 +561,6 @@ def _resolve_poweron_mp3(opts: SoundOptions, log: Callable[[str], None]) -> Opti
         log(f"Loaded preset {fname} ({len(mp3)} B)")
         return mp3
 
-    # Exact custom dB via lame!
     wav_p = render_preview_wav(opts.poweron_preset, opts.poweron_db)
     assert wav_p is not None
     mp3 = _encode_wav_to_mp3(wav_p)
@@ -509,25 +603,28 @@ def build_patched_image(
     pwr_on = _resolve_poweron_mp3(sound, log)
     if pwr_on is not None:
         event_blobs[SLOT_POWER_ON] = pwr_on
-        summary.append(f"Power On: {sound.poweron_preset} ({sound.poweron_db} dB)")
+        if sound.poweron_preset == "custom" and sound.custom_audio:
+            summary.append(f"Power On: {sound.custom_audio.name} ({sound.poweron_db} dB)")
+        else:
+            summary.append(f"Power On: {sound.poweron_preset} ({sound.poweron_db} dB)")
     else:
         summary.append("Power On: silent")
 
-    if sound.poweroff_mode == "soft":
-        b = (presets_dir() / "poweroff_soft.mp3").read_bytes()
-        _check_mp3_frames(b, "poweroff_soft")
-        event_blobs[SLOT_POWER_OFF] = b
-        summary.append("Power Off: gentle descend")
-    if sound.bt_conn_mode == "soft":
-        b = (presets_dir() / "bt_tap_soft.mp3").read_bytes()
-        _check_mp3_frames(b, "bt_tap_soft")
-        event_blobs[SLOT_BT_CONNECTED] = b
-        summary.append("BT Connected: soft tap")
-    if sound.batt_low_mode == "soft":
-        b = (presets_dir() / "batt_low_soft.mp3").read_bytes()
-        _check_mp3_frames(b, "batt_low_soft")
-        event_blobs[SLOT_BATT_LOW] = b
-        summary.append("Battery Low: gentle double-pulse")
+    event_specs = [
+        (SLOT_POWER_OFF, sound.poweroff_mode, sound.poweroff_audio, "poweroff_soft.mp3", "Power Off", "gentle descend", "poweroff"),
+        (SLOT_BT_CONNECTED, sound.bt_conn_mode, sound.bt_conn_audio, "bt_tap_soft.mp3", "BT Connected", "soft tap", "bt_conn"),
+        (SLOT_BATT_LOW, sound.batt_low_mode, sound.batt_low_audio, "batt_low_soft.mp3", "Battery Low", "gentle double-pulse", "batt_low"),
+    ]
+    for slot, mode, custom_p, preset_mp3, label, soft_desc, tag in event_specs:
+        if mode == "soft":
+            b = (presets_dir() / preset_mp3).read_bytes()
+            _check_mp3_frames(b, preset_mp3)
+            event_blobs[slot] = b
+            summary.append(f"{label}: {soft_desc}")
+        elif mode == "custom":
+            b = _encode_custom_event_mp3(custom_p, tag, sound.poweron_db, log)  # type: ignore[arg-type]
+            event_blobs[slot] = b
+            summary.append(f"{label}: {custom_p.name if custom_p else 'custom'} ({sound.poweron_db} dB)")
 
     keep_slots = set()
     if sound.keep_beeps:
@@ -568,17 +665,30 @@ def build_patched_image(
         raise ValueError(f"Rebuilt TTS_RC.LIB ({len(body)} B) exceeds stock size ({len(stock_tts)} B).")
     new_tts = body + bytes(len(stock_tts) - len(body))
 
-    # Optional in-place CONFIG.BIN patch
+    # Optional in-place CONFIG.BIN patch (+ verified COMMON.DRV VRAM-bypass when BT name changed)
     new_cfg = None
+    new_common = None
     if speaker_cfg is not None:
         cfg_found = _find_lfi_file(stock_img, lfi_base, CFG_NAME)
         if cfg_found:
             patched_cfg, cfg_changes = patch_config_bin(cfg_found[2], speaker_cfg)
             if cfg_changes:
                 new_cfg = patched_cfg
+                bt_renamed = any(ch.startswith("BT Name:") for ch in cfg_changes)
                 for ch in cfg_changes:
                     log(f"  CONFIG.BIN: {ch}")
                     summary.append(ch)
+                if bt_renamed:
+                    common_found = _find_lfi_file(stock_img, lfi_base, COMMON_NAME)
+                    if common_found:
+                        patched_common, applied = patch_common_drv_bt_name(common_found[2])
+                        if applied:
+                            if patched_common != common_found[2]:
+                                new_common = patched_common
+                            log("  COMMON.DRV: VRAM BT-name cache bypass applied (factory MAC untouched, zero VRAM writes)")
+                            summary.append("BT Name VRAM bypass: enabled (MAC preserved)")
+                        else:
+                            log("  COMMON.DRV: signature differs on this FW revision — BT name bypass skipped")
 
     # Write modified files in place and recompute LFI directory & header checksums
     img = bytearray(stock_img)
@@ -598,6 +708,10 @@ def build_patched_image(
         elif new_cfg is not None and bytes(e[:11]) == CFG_NAME:
             img[lfi_base + off : lfi_base + off + ln] = new_cfg
             struct.pack_into("<I", e, 28, ck4(new_cfg))
+            img[e_off:e_off + 32] = e
+        elif new_common is not None and bytes(e[:11]) == COMMON_NAME:
+            img[lfi_base + off : lfi_base + off + ln] = new_common
+            struct.pack_into("<I", e, 28, ck4(new_common))
             img[e_off:e_off + 32] = e
         dir_ck = (dir_ck + ck4(bytes(e))) & 0xFFFFFFFF
         idx += 1

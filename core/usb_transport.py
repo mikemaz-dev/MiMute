@@ -224,6 +224,38 @@ class AdfuClient:
             self._io = _PyUsbBackend(vid, pid)
         self.tag = 1
 
+    def switch_storage_to_adfu(self) -> bool:
+        """Issue Actions 0xCC identify ('ACTIONSUSBD') + 0xCB reboot-to-ADFU on 10d6:1101."""
+        ident = self.inquiry()
+        if ident != b"ACTIONSUSBD":
+            raise RuntimeError(f"Unexpected USB Storage identify reply: {ident!r}")
+        self.tag += 1
+        cb = bytearray(16)
+        cb[0] = 0xCB
+        pkt = struct.pack("<4sIIBBB", b"USBC", self.tag, 2, 0x80, 0, 16) + bytes(cb)
+        self.write(pkt)
+        try:
+            self.read(2, timeout_ms=1500)
+            self.csw(timeout_ms=1500)
+        except Exception:
+            pass  # Device may already have rebooted into ADFU immediately after accepting 0xCB
+        return True
+
+    @classmethod
+    def try_switch_storage_to_adfu(cls, on_log: Optional[Callable[[str], None]] = None) -> bool:
+        """If speaker is in USB Storage mode (10d6:1101), try switching it to ADFU (10d6:10d6)."""
+        if probe_usb_state() != "storage":
+            return False
+        log = on_log or (lambda _: None)
+        try:
+            with cls(VID_ACTIONS, PID_STORAGE) as st_client:
+                st_client.switch_storage_to_adfu()
+            log("Sent 0xCB switch to USB Storage (10d6:1101) — rebooting into ADFU (10d6:10d6)…")
+            return True
+        except Exception as exc:
+            log(f"USB Storage (10d6:1101) detected, auto-switch unavailable ({exc}).")
+            return False
+
     @classmethod
     def open_with_wait(
         cls,
@@ -235,6 +267,7 @@ class AdfuClient:
             return cls()
         deadline = time.monotonic() + wait_sec
         announced = False
+        tried_storage_switch = False
         while True:
             if cancel_check and cancel_check():
                 raise InterruptedError("Cancelled by user.")
@@ -243,6 +276,11 @@ class AdfuClient:
                 time.sleep(0.4)
                 return client
             except RuntimeError:
+                if not tried_storage_switch and probe_usb_state() == "storage":
+                    tried_storage_switch = True
+                    if cls.try_switch_storage_to_adfu(on_log=on_log):
+                        time.sleep(1.5)
+                        continue
                 if time.monotonic() >= deadline:
                     raise TimeoutError(f"Timed out after {int(wait_sec)}s waiting for ADFU (10d6:10d6).")
                 if not announced and on_log:

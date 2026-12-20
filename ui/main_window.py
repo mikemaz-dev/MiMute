@@ -10,8 +10,8 @@ from typing import Callable, List, Optional
 from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QAbstractItemView, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
     QPlainTextEdit, QPushButton, QScrollArea, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -23,16 +23,21 @@ from core.firmware_ops import (
     BackupInfo, DryRunResult, FirmwareReport, FlashResult, SoundOptions,
     build_patched_image, dry_run_flash, dump_stock_backup,
     extract_all_tts_clips, find_existing_backup, flash_and_verify,
-    inspect_firmware_details, inspect_logical_image, render_preview_wav,
+    inspect_firmware_details, inspect_logical_image, render_event_preview_wav,
+    render_preview_wav,
 )
 from core.paths import app_data_dir, bundle_root, presets_dir
+from core.profiles import (
+    apply_state_dict, delete_profile, list_profiles, load_last_state_dict,
+    load_profile_dict, save_last_state, save_profile,
+)
 from core.sdk_bootstrap import download_and_verify_loaders, loaders_ready
-from core.usb_transport import probe_usb_state
+from core.usb_transport import AdfuClient, probe_usb_state
 from ui.i18n import STRINGS
 from ui.theme import QSS
 from ui.widgets import (
-    AnimatedProgress, AudioDropZone, EventModeRow, MiniDot, PassportTile,
-    PurpleFlowCard, RaycastSoundRow, SidebarNavRow, SliderRow,
+    AnimatedProgress, AudioDropZone, EventModeRow, MiniDot, ObsidianComboBox,
+    PassportTile, PurpleFlowCard, RaycastSoundRow, SidebarNavRow, SliderRow,
     SmoothStackedWidget, ToggleRow,
 )
 
@@ -90,6 +95,11 @@ class MiMuteWindow(QMainWindow):
         self.dry_run_ok = False
         self.sound_opts = SoundOptions(poweron_preset="soft_jbl", poweron_db=-21)
         self.recovery_info: Optional[BackupInfo] = self.backup_info
+        self._suppress_autosave = True
+        self._saved_state_dict: Optional[dict] = load_last_state_dict()
+        self._active_profile_name: Optional[str] = None
+        if self._saved_state_dict:
+            self.sound_opts, _ = apply_state_dict(self._saved_state_dict, None)
 
         self.setWindowTitle("MiMute")
         self.resize(1060, 740)
@@ -104,9 +114,13 @@ class MiMuteWindow(QMainWindow):
         self._build_native_menubar()
         self._bind_shortcuts()
 
+        self._restore_sound_widgets()
+        self._refresh_profiles_combo()
+
         if self.backup_info:
             self._load_backup_report(self.backup_info.path)
 
+        self._suppress_autosave = False
         self._apply_lang()
         self._sync_state()
 
@@ -194,12 +208,14 @@ class MiMuteWindow(QMainWindow):
         self.btn_open_data.setObjectName("GhostBtn")
         self.btn_open_data.setIcon(render_icon("folder", "#71717A", 14))
         self.btn_open_data.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_open_data.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_open_data.clicked.connect(self._open_data_folder)
 
         self.btn_lang = QPushButton("RU")
         self.btn_lang.setObjectName("GhostBtn")
         self.btn_lang.setFixedWidth(38)
         self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_lang.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_lang.setStyleSheet(
             "QPushButton { background: #16161C; color: #A1A1AA; border: 1px solid #24242E; "
             "border-radius: 6px; padding: 4px 0; font-size: 11px; font-weight: 600; text-align: center; }"
@@ -280,6 +296,7 @@ class MiMuteWindow(QMainWindow):
         self.btn_log_toggle.setObjectName("GhostBtn")
         self.btn_log_toggle.setIcon(render_icon("terminal", "#71717A", 13))
         self.btn_log_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_log_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_log_toggle.clicked.connect(self._toggle_log)
 
         fl.addWidget(self.footer_adfu_dot)
@@ -290,10 +307,10 @@ class MiMuteWindow(QMainWindow):
 
         self._hint_play_lbl = QLabel()
         self._hint_play_lbl.setStyleSheet("font-size: 11.5px; color: #52525B;")
-        k_space = QLabel("Space")
-        k_space.setObjectName("Keycap")
-        k_space.setFixedHeight(22)
-        k_space.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._key_space = QLabel("Space")
+        self._key_space.setObjectName("Keycap")
+        self._key_space.setFixedHeight(22)
+        self._key_space.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._hint_nav_lbl = QLabel()
         self._hint_nav_lbl.setStyleSheet("font-size: 11.5px; color: #52525B;")
         k_cmd = QLabel("⌘1–7")
@@ -301,7 +318,7 @@ class MiMuteWindow(QMainWindow):
         k_cmd.setFixedHeight(22)
         k_cmd.setAlignment(Qt.AlignmentFlag.AlignCenter)
         fl.addWidget(self._hint_play_lbl)
-        fl.addWidget(k_space)
+        fl.addWidget(self._key_space)
         fl.addSpacing(8)
         fl.addWidget(self._hint_nav_lbl)
         fl.addWidget(k_cmd)
@@ -396,16 +413,19 @@ class MiMuteWindow(QMainWindow):
         self.btn_home_sdk = QPushButton()
         self.btn_home_sdk.setObjectName("PrimaryBtn")
         self.btn_home_sdk.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_home_sdk.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_home_sdk.clicked.connect(self._run_sdk_download)
 
         self.btn_home_flash = QPushButton()
         self.btn_home_flash.setObjectName("PrimaryBtn")
         self.btn_home_flash.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_home_flash.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_home_flash.clicked.connect(lambda: self._switch_page(PAGE_FLASH))
 
         self.btn_home_rec = QPushButton()
         self.btn_home_rec.setObjectName("SecondaryBtn")
         self.btn_home_rec.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_home_rec.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_home_rec.clicked.connect(lambda: self._switch_page(PAGE_RECOVERY))
 
         hrow.addWidget(self.home_bar_ico)
@@ -479,6 +499,25 @@ class MiMuteWindow(QMainWindow):
         hl.addLayout(hh); hl.addWidget(self.s2_adfu_steps)
         lay.addWidget(how)
 
+        # USB Storage (10d6:1101) -> ADFU 1-click switch banner (shown only when storage is detected)
+        self.s2_storage_banner = QFrame(); self.s2_storage_banner.setObjectName("WarnBanner")
+        sbl = QHBoxLayout(self.s2_storage_banner); sbl.setContentsMargins(16, 13, 16, 13); sbl.setSpacing(12)
+        stxt = QVBoxLayout(); stxt.setSpacing(3)
+        self.s2_storage_title = QLabel()
+        self.s2_storage_title.setStyleSheet("font-size: 13.5px; font-weight: 600; color: #FCD34D;")
+        self.s2_storage_desc = QLabel(); self.s2_storage_desc.setWordWrap(True)
+        self.s2_storage_desc.setStyleSheet("font-size: 12px; color: #FDE68A;")
+        self.s2_switch_status = QLabel(""); self.s2_switch_status.setWordWrap(True)
+        self.s2_switch_status.setStyleSheet("font-size: 11.5px; color: #D4D4D8;")
+        self.s2_switch_status.setVisible(False)
+        stxt.addWidget(self.s2_storage_title); stxt.addWidget(self.s2_storage_desc); stxt.addWidget(self.s2_switch_status)
+        self.btn_switch_adfu = QPushButton(); self.btn_switch_adfu.setObjectName("PrimaryBtn")
+        self.btn_switch_adfu.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_switch_adfu.clicked.connect(self._run_switch_storage_to_adfu)
+        sbl.addLayout(stxt, 1); sbl.addWidget(self.btn_switch_adfu, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.s2_storage_banner.setVisible(False)
+        lay.addWidget(self.s2_storage_banner)
+
         card = QFrame(); card.setObjectName("SurfaceCard")
         cl = QVBoxLayout(card); cl.setContentsMargins(20, 18, 20, 18); cl.setSpacing(12)
 
@@ -491,6 +530,17 @@ class MiMuteWindow(QMainWindow):
 
         self.s2_hash_lbl = QLabel(); self.s2_hash_lbl.setObjectName("MonoPill"); self.s2_hash_lbl.setVisible(False)
         cl.addWidget(self.s2_hash_lbl)
+
+        # Optional per-speaker backup label (useful for multi-speaker households)
+        lbl_box = QVBoxLayout(); lbl_box.setSpacing(5)
+        self.s2_label_lbl = QLabel()
+        self.s2_label_lbl.setStyleSheet("font-size: 12px; color: #A1A1AA;")
+        self.inp_backup_label = QLineEdit()
+        self.inp_backup_label.setObjectName("ModernInput")
+        self.inp_backup_label.setMaxLength(24)
+        lbl_box.addWidget(self.s2_label_lbl)
+        lbl_box.addWidget(self.inp_backup_label)
+        cl.addLayout(lbl_box)
 
         self.s2_progress = AnimatedProgress(); self.s2_progress.setVisible(False)
         cl.addWidget(self.s2_progress)
@@ -528,6 +578,38 @@ class MiMuteWindow(QMainWindow):
         self.s3_sub = QLabel(); self.s3_sub.setObjectName("PageSubtitle"); self.s3_sub.setWordWrap(True)
         lay.addWidget(self.s3_title); lay.addWidget(self.s3_sub)
 
+        # Compact Profile & Auto-Save Bar
+        prof_card = QFrame(); prof_card.setObjectName("SurfaceCard")
+        pl = QHBoxLayout(prof_card); pl.setContentsMargins(15, 10, 15, 10); pl.setSpacing(10)
+        p_ico = QLabel(); p_ico.setPixmap(render_pixmap("sliders", "#C084FC", 15))
+        ptxt = QVBoxLayout(); ptxt.setSpacing(1)
+        self.prof_lbl = QLabel()
+        self.prof_lbl.setStyleSheet("font-size: 12.5px; font-weight: 600; color: #F4F4F5;")
+        self.prof_status_lbl = QLabel()
+        self.prof_status_lbl.setStyleSheet("font-size: 11px; color: #71717A;")
+        ptxt.addWidget(self.prof_lbl); ptxt.addWidget(self.prof_status_lbl)
+
+        self.prof_combo = ObsidianComboBox()
+        self.prof_combo.setMinimumWidth(165)
+        self.prof_combo.currentIndexChanged.connect(self._on_profile_combo_changed)
+
+        self.btn_prof_save = QPushButton(); self.btn_prof_save.setObjectName("SecondaryBtn")
+        self.btn_prof_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_prof_save.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_prof_save.clicked.connect(self._on_save_profile)
+
+        self.btn_prof_del = QPushButton(); self.btn_prof_del.setObjectName("GhostBtn")
+        self.btn_prof_del.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_prof_del.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_prof_del.clicked.connect(self._on_delete_profile)
+
+        pl.addWidget(p_ico)
+        pl.addLayout(ptxt, 1)
+        pl.addWidget(self.prof_combo)
+        pl.addWidget(self.btn_prof_save)
+        pl.addWidget(self.btn_prof_del)
+        lay.addWidget(prof_card)
+
         self.s3_sec_poweron = QLabel(); self.s3_sec_poweron.setObjectName("SectionLabel")
         lay.addWidget(self.s3_sec_poweron)
 
@@ -562,6 +644,7 @@ class MiMuteWindow(QMainWindow):
         self.btn_test_db.setObjectName("SecondaryBtn")
         self.btn_test_db.setIcon(render_icon("play", "#E4E4E7", 12))
         self.btn_test_db.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_test_db.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_test_db.clicked.connect(lambda: self._on_preview_preset(self.sound_opts.poweron_preset))
         if self.sound_db_slider.bottom_row is not None:
             self.sound_db_slider.bottom_row.addWidget(self.btn_test_db)
@@ -584,16 +667,22 @@ class MiMuteWindow(QMainWindow):
         el = QVBoxLayout(ev_card); el.setContentsMargins(18, 10, 18, 12); el.setSpacing(4)
 
         self.ev_pwroff = EventModeRow()
-        self.ev_pwroff.mode_changed.connect(lambda m: self._on_event_mode("poweroff_mode", m))
-        self.ev_pwroff.preview_requested.connect(lambda: play_wav(presets_dir() / "poweroff_soft.wav"))
+        self.ev_pwroff.mode_changed.connect(lambda m: self._on_event_mode("poweroff", m))
+        self.ev_pwroff.custom_pick_requested.connect(lambda: self._pick_event_audio("poweroff"))
+        self.ev_pwroff.file_dropped.connect(lambda p: self._on_event_custom_audio("poweroff", p))
+        self.ev_pwroff.preview_requested.connect(lambda: self._on_preview_event("poweroff"))
 
         self.ev_bt = EventModeRow()
-        self.ev_bt.mode_changed.connect(lambda m: self._on_event_mode("bt_conn_mode", m))
-        self.ev_bt.preview_requested.connect(lambda: play_wav(presets_dir() / "bt_tap_soft.wav"))
+        self.ev_bt.mode_changed.connect(lambda m: self._on_event_mode("bt_conn", m))
+        self.ev_bt.custom_pick_requested.connect(lambda: self._pick_event_audio("bt_conn"))
+        self.ev_bt.file_dropped.connect(lambda p: self._on_event_custom_audio("bt_conn", p))
+        self.ev_bt.preview_requested.connect(lambda: self._on_preview_event("bt_conn"))
 
         self.ev_batt = EventModeRow()
-        self.ev_batt.mode_changed.connect(lambda m: self._on_event_mode("batt_low_mode", m))
-        self.ev_batt.preview_requested.connect(lambda: play_wav(presets_dir() / "batt_low_soft.wav"))
+        self.ev_batt.mode_changed.connect(lambda m: self._on_event_mode("batt_low", m))
+        self.ev_batt.custom_pick_requested.connect(lambda: self._pick_event_audio("batt_low"))
+        self.ev_batt.file_dropped.connect(lambda p: self._on_event_custom_audio("batt_low", p))
+        self.ev_batt.preview_requested.connect(lambda: self._on_preview_event("batt_low"))
 
         self.toggle_digits = ToggleRow("", checked=False)
         self.toggle_digits.toggled.connect(self._on_sound_toggle)
@@ -607,6 +696,12 @@ class MiMuteWindow(QMainWindow):
         el.addWidget(self.toggle_digits)
         el.addWidget(self.toggle_beeps)
         lay.addWidget(ev_card)
+
+        self.s3_audio_err = QLabel("")
+        self.s3_audio_err.setWordWrap(True)
+        self.s3_audio_err.setStyleSheet("color: #FCA5A5; font-size: 12px;")
+        self.s3_audio_err.setVisible(False)
+        lay.addWidget(self.s3_audio_err)
 
         cta = QHBoxLayout(); cta.setSpacing(10)
         self.s3_built_lbl = QLabel("")
@@ -668,7 +763,15 @@ class MiMuteWindow(QMainWindow):
         self.cfg_bt_err.setStyleSheet("color: #FCA5A5; font-size: 11.5px;")
         self.cfg_bt_err.setVisible(False)
 
-        btl.addLayout(bh); btl.addWidget(self.cfg_bt_desc); btl.addWidget(self.inp_bt_name); btl.addWidget(self.cfg_bt_err)
+        self.cfg_bt_vram_note = QLabel()
+        self.cfg_bt_vram_note.setWordWrap(True)
+        self.cfg_bt_vram_note.setStyleSheet(
+            "background: rgba(251, 191, 36, 0.06); border: 1px solid rgba(251, 191, 36, 0.22); "
+            "border-radius: 8px; padding: 8px 10px; color: #FCD34D; font-size: 11.5px;"
+        )
+
+        btl.addLayout(bh); btl.addWidget(self.cfg_bt_desc); btl.addWidget(self.inp_bt_name)
+        btl.addWidget(self.cfg_bt_err); btl.addWidget(self.cfg_bt_vram_note)
         bl.addWidget(bt_card)
 
         # Card 2: Auto Power-Off Timers (Feature 3 — user's favorite!)
@@ -1037,7 +1140,117 @@ class MiMuteWindow(QMainWindow):
         if not self._navs[idx]._locked:
             self._switch_page(idx)
 
-    # ── Backup Report & Config Sync ──────────────────────────────────────
+    # ── Backup Report, Profiles & Config Sync ────────────────────────────
+    def _autosave(self):
+        if self._suppress_autosave:
+            return
+        save_last_state(self.sound_opts, self.edit_cfg)
+        self._saved_state_dict = load_last_state_dict()
+
+    def _restore_sound_widgets(self):
+        prev = self._suppress_autosave
+        self._suppress_autosave = True
+        try:
+            self.sound_db_slider.setValue(self.sound_opts.poweron_db, emit=False)
+            self.ev_pwroff.setMode(self.sound_opts.poweroff_mode)
+            self.ev_bt.setMode(self.sound_opts.bt_conn_mode)
+            self.ev_batt.setMode(self.sound_opts.batt_low_mode)
+            self.toggle_digits.setChecked(self.sound_opts.keep_digits, animate=False)
+            self.toggle_beeps.setChecked(self.sound_opts.keep_beeps, animate=False)
+            self._refresh_drop_zone()
+            self._refresh_event_rows()
+        finally:
+            self._suppress_autosave = prev
+
+    def _refresh_event_rows(self):
+        pick = self.t("ev_custom_pick")
+        self.ev_pwroff.setCustomFile(
+            self.sound_opts.poweroff_audio.name if self.sound_opts.poweroff_audio else None, pick
+        )
+        self.ev_bt.setCustomFile(
+            self.sound_opts.bt_conn_audio.name if self.sound_opts.bt_conn_audio else None, pick
+        )
+        self.ev_batt.setCustomFile(
+            self.sound_opts.batt_low_audio.name if self.sound_opts.batt_low_audio else None, pick
+        )
+
+    def _refresh_profiles_combo(self, select_name: Optional[str] = None):
+        target = select_name if select_name is not None else self._active_profile_name
+        self.prof_combo.blockSignals(True)
+        self.prof_combo.clear()
+        self.prof_combo.addItem(self.t("prof_current"), None)
+        names = list_profiles()
+        for nm in names:
+            self.prof_combo.addItem(nm, nm)
+        idx = 0
+        if target and target in names:
+            idx = names.index(target) + 1
+            self._active_profile_name = target
+        else:
+            self._active_profile_name = None
+        self.prof_combo.setCurrentIndex(idx)
+        self.prof_combo.blockSignals(False)
+
+    def _on_profile_combo_changed(self, idx: int):
+        name = self.prof_combo.itemData(idx)
+        self._active_profile_name = name
+        if not name:
+            self._sync_state()
+            return
+        try:
+            data = load_profile_dict(name)
+            base_cfg = copy.deepcopy(self.stock_cfg) if self.stock_cfg else None
+            self.sound_opts, new_cfg = apply_state_dict(data, base_cfg)
+            if new_cfg is not None:
+                self.edit_cfg = new_cfg
+            self._suppress_autosave = True
+            self._restore_sound_widgets()
+            self._populate_settings_widgets()
+            self._suppress_autosave = False
+            self._autosave()
+            self._invalidate_build()
+            self.prof_status_lbl.setStyleSheet("font-size: 11px; color: #34D399;")
+            self.prof_status_lbl.setText(self.t("prof_loaded", name=name))
+            self._append_log(f"Loaded profile: {name}")
+            self._sync_state()
+        except Exception as exc:
+            self._suppress_autosave = False
+            self._append_log(f"Profile load failed: {exc}")
+
+    def _on_save_profile(self):
+        default_name = self._active_profile_name or ""
+        name, ok = QInputDialog.getText(
+            self,
+            self.t("prof_save_title"),
+            self.t("prof_save_prompt"),
+            QLineEdit.EchoMode.Normal,
+            default_name,
+        )
+        if not ok or not name.strip():
+            return
+        try:
+            saved = save_profile(name, self.sound_opts, self.edit_cfg)
+            self._autosave()
+            self._refresh_profiles_combo(select_name=saved)
+            self.prof_status_lbl.setStyleSheet("font-size: 11px; color: #34D399;")
+            self.prof_status_lbl.setText(self.t("prof_saved", name=saved))
+            self._append_log(f"Saved profile: {saved}")
+            self._sync_state()
+        except Exception as exc:
+            self._append_log(f"Save profile failed: {exc}")
+
+    def _on_delete_profile(self):
+        name = self._active_profile_name
+        if not name:
+            return
+        delete_profile(name)
+        self._active_profile_name = None
+        self._refresh_profiles_combo(select_name=None)
+        self.prof_status_lbl.setStyleSheet("font-size: 11px; color: #A1A1AA;")
+        self.prof_status_lbl.setText(self.t("prof_deleted", name=name))
+        self._append_log(f"Deleted profile: {name}")
+        self._sync_state()
+
     def _load_backup_report(self, path: Path):
         try:
             rep = inspect_firmware_details(path)
@@ -1047,8 +1260,14 @@ class MiMuteWindow(QMainWindow):
         self.fw_report = rep
         self.stock_cfg = copy.deepcopy(rep.config) if rep.config else None
         self.edit_cfg = copy.deepcopy(rep.config) if rep.config else None
+        if self.edit_cfg is not None and self._saved_state_dict:
+            _, restored_cfg = apply_state_dict(self._saved_state_dict, self.edit_cfg)
+            self.edit_cfg = restored_cfg
+        prev = self._suppress_autosave
+        self._suppress_autosave = True
         self._populate_settings_widgets()
         self._populate_inspector()
+        self._suppress_autosave = prev
 
     def _populate_settings_widgets(self):
         cfg = self.edit_cfg
@@ -1072,6 +1291,21 @@ class MiMuteWindow(QMainWindow):
         self.chk_rstvol.setChecked(cfg.reset_volume_on_boot, animate=False)
         self.sl_maxvol.setValue(cfg.max_volume_poweron, emit=False)
         self.sl_minvol.setValue(cfg.min_volume_poweron, emit=False)
+        self._refresh_bt_vram_note()
+
+    def _refresh_bt_vram_note(self):
+        if self.fw_report and self.fw_report.bt_name_patch_supported:
+            self.cfg_bt_vram_note.setStyleSheet(
+                "background: rgba(52, 211, 153, 0.06); border: 1px solid rgba(52, 211, 153, 0.24); "
+                "border-radius: 8px; padding: 8px 10px; color: #6EE7B7; font-size: 11.5px;"
+            )
+            self.cfg_bt_vram_note.setText(self.t("cfg_bt_vram_ok", fw=self.fw_report.info.fw_version))
+        else:
+            self.cfg_bt_vram_note.setStyleSheet(
+                "background: rgba(251, 191, 36, 0.06); border: 1px solid rgba(251, 191, 36, 0.22); "
+                "border-radius: 8px; padding: 8px 10px; color: #FCD34D; font-size: 11.5px;"
+            )
+            self.cfg_bt_vram_note.setText(self.t("cfg_bt_vram_note"))
 
     def _populate_inspector(self):
         rep = self.fw_report
@@ -1170,14 +1404,25 @@ class MiMuteWindow(QMainWindow):
         self.s2_sub.setText(self.t("s2_sub"))
         self.s2_adfu_title.setText(self.t("s2_adfu_title"))
         self.s2_adfu_steps.setText(self.t("s2_adfu_steps"))
+        self.s2_storage_title.setText(self.t("s2_storage_title"))
+        self.s2_storage_desc.setText(self.t("s2_storage_desc"))
+        self.btn_switch_adfu.setText(self.t("s2_btn_switch_adfu"))
+        self.s2_label_lbl.setText(self.t("s2_label_lbl"))
+        self.inp_backup_label.setPlaceholderText(self.t("s2_label_ph"))
         self.btn_dump.setText(self.t("s2_btn_dump"))
         self.btn_dump_cancel.setText(self.t("s2_btn_cancel"))
         self.btn_import_backup.setText(self.t("s2_btn_import"))
         self.btn_s2_next.setText(self.t("s2_btn_next"))
 
-        # Sound
+        # Sound & Profiles
         self.s3_title.setText(self.t("s3_title"))
         self.s3_sub.setText(self.t("s3_sub"))
+        self.prof_lbl.setText(self.t("prof_label"))
+        self.prof_status_lbl.setStyleSheet("font-size: 11px; color: #71717A;")
+        self.prof_status_lbl.setText(self.t("prof_autosave"))
+        self.btn_prof_save.setText(self.t("prof_save_btn"))
+        self.btn_prof_del.setText(self.t("prof_del_btn"))
+        self._refresh_profiles_combo()
         self.s3_sec_poweron.setText(self.t("s3_sec_poweron"))
         self.preset_cards["soft_jbl"].setCopy(self.t("p_jbl_name"), self.t("p_jbl_badge"), self.t("p_jbl_desc"), "purple")
         self.preset_cards["warm_drop"].setCopy(self.t("p_drop_name"), self.t("p_drop_badge"), self.t("p_drop_desc"), "neutral")
@@ -1190,9 +1435,10 @@ class MiMuteWindow(QMainWindow):
         self._refresh_drop_zone()
 
         self.s3_sec_events.setText(self.t("s3_sec_events"))
-        self.ev_pwroff.setCopy(self.t("ev_pwroff"), self.t("ev_silent"), self.t("ev_soft_off"))
-        self.ev_bt.setCopy(self.t("ev_bt"), self.t("ev_silent"), self.t("ev_soft_bt"))
-        self.ev_batt.setCopy(self.t("ev_batt"), self.t("ev_silent"), self.t("ev_soft_batt"))
+        self.ev_pwroff.setCopy(self.t("ev_pwroff"), self.t("ev_silent"), self.t("ev_soft_off"), self.t("ev_custom"))
+        self.ev_bt.setCopy(self.t("ev_bt"), self.t("ev_silent"), self.t("ev_soft_bt"), self.t("ev_custom"))
+        self.ev_batt.setCopy(self.t("ev_batt"), self.t("ev_silent"), self.t("ev_soft_batt"), self.t("ev_custom"))
+        self._refresh_event_rows()
         self.toggle_digits.setText(self.t("s3_keep_digits"))
         self.toggle_beeps.setText(self.t("s3_keep_beeps"))
         self.btn_to_settings.setText(self.t("s3_btn_settings"))
@@ -1207,6 +1453,7 @@ class MiMuteWindow(QMainWindow):
         self.cfg_bt_desc.setText(self.t("cfg_bt_desc", max=max_len))
         self.inp_bt_name.setPlaceholderText(self.t("cfg_bt_placeholder"))
         self.cfg_bt_err.setText(self.t("cfg_bt_ascii_err"))
+        self._refresh_bt_vram_note()
         self.cfg_timer_hdr.setText(self.t("cfg_timer_hdr"))
         self.cfg_timer_desc.setText(self.t("cfg_timer_desc"))
         self.sl_idle.setTitle(self.t("cfg_idle_lbl"))
@@ -1307,6 +1554,10 @@ class MiMuteWindow(QMainWindow):
         self.nav_inspector.setState(active=(cur == PAGE_INSPECTOR), done=False, locked=not has_bak)
         self.nav_recovery.setState(active=(cur == PAGE_RECOVERY), done=False, locked=not self.sdk_ok)
 
+        on_sound = (cur == PAGE_SOUND)
+        self._hint_play_lbl.setVisible(on_sound)
+        self._key_space.setVisible(on_sound)
+
         if sys.platform == "darwin" and hasattr(self, "act_navs"):
             for act, nav in zip(self.act_navs, self._navs):
                 act.setEnabled(not nav._locked)
@@ -1381,12 +1632,19 @@ class MiMuteWindow(QMainWindow):
             self.btn_s2_next.setVisible(False)
         self.btn_dump.setEnabled(self.sdk_ok and not busy)
         self.btn_import_backup.setEnabled(not busy)
+        self.btn_switch_adfu.setEnabled(not busy)
 
         # Sound page
         for pid, card in self.preset_cards.items():
             card.setSelected(pid == self.sound_opts.poweron_preset)
-        self.vol_card.setVisible(self.sound_opts.poweron_preset != "silent")
+        any_custom_ev = (
+            self.sound_opts.poweroff_mode == "custom"
+            or self.sound_opts.bt_conn_mode == "custom"
+            or self.sound_opts.batt_low_mode == "custom"
+        )
+        self.vol_card.setVisible(self.sound_opts.poweron_preset != "silent" or any_custom_ev)
         self.drop_zone.setVisible(self.sound_opts.poweron_preset == "custom")
+        self.btn_prof_del.setEnabled(self._active_profile_name is not None and not busy)
         self.btn_build.setEnabled(has_bak and not busy)
 
         # Settings page
@@ -1438,16 +1696,19 @@ class MiMuteWindow(QMainWindow):
             self._dot_adfu.setColor("#34D399", pulsing=True)
             self.footer_adfu_lbl.setText(self.t("usb_adfu"))
             self.footer_adfu_lbl.setStyleSheet("font-size: 12px; font-weight: 600; color: #6EE7B7;")
+            self.s2_storage_banner.setVisible(False)
         elif st == "storage":
             self.footer_adfu_dot.setColor("#FBBF24", pulsing=True)
             self._dot_adfu.setColor("#FBBF24", pulsing=True)
             self.footer_adfu_lbl.setText(self.t("usb_storage"))
             self.footer_adfu_lbl.setStyleSheet("font-size: 12px; font-weight: 500; color: #FCD34D;")
+            self.s2_storage_banner.setVisible(True)
         else:
             self.footer_adfu_dot.setColor("#3F3F46", pulsing=False)
             self._dot_adfu.setColor("#3F3F46", pulsing=False)
             self.footer_adfu_lbl.setText(self.t("usb_disconnected"))
             self.footer_adfu_lbl.setStyleSheet("font-size: 12px; color: #71717A;")
+            self.s2_storage_banner.setVisible(False)
 
     def _append_log(self, msg: str):
         self.log_view.appendPlainText(f"[{time.strftime('%H:%M:%S')}] {msg}")
@@ -1503,13 +1764,42 @@ class MiMuteWindow(QMainWindow):
 
         self._start_worker(task, self.sdk_progress.setProgress, done, err)
 
+    def _run_switch_storage_to_adfu(self):
+        self.s2_switch_status.setVisible(True)
+        self.s2_switch_status.setStyleSheet("font-size: 11.5px; color: #D4D4D8;")
+        self.s2_switch_status.setText("…")
+
+        def task(on_progress, on_log, cancel_check):
+            return AdfuClient.try_switch_storage_to_adfu(on_log=on_log)
+
+        def done(ok: bool):
+            if ok:
+                self.s2_switch_status.setStyleSheet("font-size: 11.5px; color: #6EE7B7;")
+                self.s2_switch_status.setText("✓ " + self.t("s2_switch_ok"))
+            else:
+                self.s2_switch_status.setStyleSheet("font-size: 11.5px; color: #FCA5A5;")
+                self.s2_switch_status.setText(self.t("s2_switch_fail"))
+
+        def err(msg):
+            self.s2_switch_status.setStyleSheet("font-size: 11.5px; color: #FCA5A5;")
+            self.s2_switch_status.setText(f"Error: {msg}")
+
+        self._start_worker(task, lambda *_: None, done, err)
+
     def _run_dump(self):
         self.s2_progress.setVisible(True)
         self.s2_progress.setProgress(2, "Waiting for speaker in ADFU…")
         self.btn_dump_cancel.setVisible(True)
+        label = self.inp_backup_label.text().strip()
 
         def task(on_progress, on_log, cancel_check):
-            return dump_stock_backup(180.0, on_progress=on_progress, on_log=on_log, cancel_check=cancel_check)
+            return dump_stock_backup(
+                180.0,
+                on_progress=on_progress,
+                on_log=on_log,
+                cancel_check=cancel_check,
+                label=label,
+            )
 
         def done(info: BackupInfo):
             self.backup_info = info
@@ -1544,24 +1834,77 @@ class MiMuteWindow(QMainWindow):
             self.s2_status_lbl.setText(f"Error: {exc}")
 
     # ── Actions: Sound Page ──────────────────────────────────────────────
+    def _event_binding(self, event_key: str):
+        return {
+            "poweroff": ("poweroff_mode", "poweroff_audio", self.ev_pwroff),
+            "bt_conn": ("bt_conn_mode", "bt_conn_audio", self.ev_bt),
+            "batt_low": ("batt_low_mode", "batt_low_audio", self.ev_batt),
+        }[event_key]
+
     def _on_select_preset(self, pid: str):
         self.sound_opts.poweron_preset = pid
+        self.s3_audio_err.setVisible(False)
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
     def _on_db_changed(self, db: int):
         self.sound_opts.poweron_db = int(db)
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
-    def _on_event_mode(self, attr: str, mode: str):
-        setattr(self.sound_opts, attr, mode)
+    def _on_event_mode(self, event_key: str, mode: str):
+        mode_attr, audio_attr, row = self._event_binding(event_key)
+        prev_mode = getattr(self.sound_opts, mode_attr)
+        setattr(self.sound_opts, mode_attr, mode)
+        if mode == "custom" and not getattr(self.sound_opts, audio_attr):
+            picked = self._pick_event_audio(event_key, from_mode_switch=True)
+            if not picked:
+                setattr(self.sound_opts, mode_attr, prev_mode)
+                row.setMode(prev_mode)
+        self._refresh_event_rows()
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
+
+    def _pick_event_audio(self, event_key: str, from_mode_switch: bool = False) -> bool:
+        filt = "Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.aiff *.aif)"
+        path, _ = QFileDialog.getOpenFileName(self, self.t("p_custom_name"), str(Path.home()), filt)
+        if not path:
+            return False
+        self._on_event_custom_audio(event_key, Path(path))
+        return True
+
+    def _on_event_custom_audio(self, event_key: str, path: Path):
+        mode_attr, audio_attr, row = self._event_binding(event_key)
+        setattr(self.sound_opts, audio_attr, path)
+        setattr(self.sound_opts, mode_attr, "custom")
+        row.setMode("custom")
+        self._refresh_event_rows()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+        self._on_preview_event(event_key)
+
+    def _on_preview_event(self, event_key: str):
+        mode_attr, audio_attr, _ = self._event_binding(event_key)
+        mode = getattr(self.sound_opts, mode_attr)
+        audio_p = getattr(self.sound_opts, audio_attr)
+        try:
+            wav = render_event_preview_wav(event_key, mode, audio_p, self.sound_opts.poweron_db)
+            if wav:
+                self.s3_audio_err.setVisible(False)
+                play_wav(wav)
+        except Exception as exc:
+            self.s3_audio_err.setText(self.t("s3_preview_err", err=exc))
+            self.s3_audio_err.setVisible(True)
+            self._append_log(f"Event preview error ({event_key}): {exc}")
 
     def _on_sound_toggle(self, _):
         self.sound_opts.keep_digits = self.toggle_digits.isChecked()
         self.sound_opts.keep_beeps = self.toggle_beeps.isChecked()
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
@@ -1569,12 +1912,15 @@ class MiMuteWindow(QMainWindow):
         try:
             wav = render_preview_wav(pid, self.sound_opts.poweron_db, self.sound_opts.custom_audio)
             if wav:
+                self.s3_audio_err.setVisible(False)
                 play_wav(wav)
         except Exception as exc:
+            self.s3_audio_err.setText(self.t("s3_preview_err", err=exc))
+            self.s3_audio_err.setVisible(True)
             self._append_log(f"Preview error: {exc}")
 
     def _pick_custom_audio(self):
-        filt = "Audio (*.wav *.mp3 *.m4a *.aiff *.aif *.flac *.ogg)"
+        filt = "Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.aiff *.aif)"
         path, _ = QFileDialog.getOpenFileName(self, self.t("p_custom_name"), str(Path.home()), filt)
         if path:
             self._on_custom_audio_selected(Path(path))
@@ -1583,6 +1929,7 @@ class MiMuteWindow(QMainWindow):
         self.sound_opts.custom_audio = path
         self.sound_opts.poweron_preset = "custom"
         self._refresh_drop_zone()
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
         self._on_preview_preset("custom")
@@ -1607,6 +1954,7 @@ class MiMuteWindow(QMainWindow):
         self.cfg_bt_cnt.setText(f"{len(text)} / {self.edit_cfg.bt_name_max_len}")
         valid = self._is_bt_name_valid()
         self.cfg_bt_err.setVisible(not valid and bool(text.strip()))
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
@@ -1617,6 +1965,7 @@ class MiMuteWindow(QMainWindow):
         self.edit_cfg.bt_waitpair_min = self.sl_wait.value()
         self.edit_cfg.default_volume = self.sl_defvol.value()
         self.edit_cfg.reset_volume_on_boot = self.chk_rstvol.isChecked()
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
@@ -1627,6 +1976,7 @@ class MiMuteWindow(QMainWindow):
         if self.sl_minvol.value() > v:
             self.sl_minvol.setValue(v, emit=False)
             self.edit_cfg.min_volume_poweron = v
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
@@ -1637,6 +1987,7 @@ class MiMuteWindow(QMainWindow):
         if self.sl_maxvol.value() < v:
             self.sl_maxvol.setValue(v, emit=False)
             self.edit_cfg.max_volume_poweron = v
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
@@ -1645,6 +1996,7 @@ class MiMuteWindow(QMainWindow):
             return
         self.edit_cfg = copy.deepcopy(self.stock_cfg)
         self._populate_settings_widgets()
+        self._autosave()
         self._invalidate_build()
         self._sync_state()
 
