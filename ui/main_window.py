@@ -10,7 +10,7 @@ from typing import Callable, List, Optional
 from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QAbstractItemView, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
     QPlainTextEdit, QPushButton, QScrollArea, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
@@ -32,6 +32,7 @@ from core.profiles import (
     load_profile_dict, save_last_state, save_profile,
 )
 from core.sdk_bootstrap import download_and_verify_loaders, loaders_ready
+from core.updater import APP_VERSION, UpdateInfo, fetch_latest_update
 from core.usb_transport import AdfuClient, probe_usb_state
 from ui.i18n import STRINGS
 from ui.theme import QSS
@@ -80,6 +81,86 @@ class TaskWorker(QThread):
             self.failed.emit(str(exc))
 
 
+class UpdateCheckWorker(QThread):
+    found = Signal(object)   # UpdateInfo or None
+    failed = Signal(str)
+
+    def run(self):
+        try:
+            self.found.emit(fetch_latest_update(APP_VERSION))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class UpdateDialog(QDialog):
+    """Obsidian monochrome modal shown when a newer GitHub release is available."""
+
+    def __init__(self, info: UpdateInfo, t_fn: Callable, parent=None):
+        super().__init__(parent)
+        self._info = info
+        self.setWindowTitle(t_fn("upd_title"))
+        self.setModal(True)
+        self.setMinimumWidth(460)
+        self.setMaximumWidth(540)
+        self.setStyleSheet(QSS + "QDialog { background-color: #0E0E13; color: #FAFAFA; }")
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setSpacing(12)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(10)
+        ico = QLabel()
+        ico.setFixedSize(34, 34)
+        ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ico.setStyleSheet(
+            "background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.32); border-radius: 9px;"
+        )
+        ico.setPixmap(render_pixmap("download", "#D8B4FE", 16))
+        tbox = QVBoxLayout()
+        tbox.setSpacing(2)
+        title = QLabel(t_fn("upd_title"))
+        title.setStyleSheet("font-size: 16px; font-weight: 600; color: #FAFAFA;")
+        sub = QLabel(t_fn("upd_sub", cur=APP_VERSION, new=info.latest_version))
+        sub.setStyleSheet("font-size: 12.5px; color: #A1A1AA;")
+        tbox.addWidget(title)
+        tbox.addWidget(sub)
+        hdr.addWidget(ico)
+        hdr.addLayout(tbox, 1)
+        lay.addLayout(hdr)
+
+        notes = QPlainTextEdit()
+        notes.setObjectName("LogView")
+        notes.setReadOnly(True)
+        notes.setFixedHeight(145)
+        notes.setPlainText(info.notes if info.notes else t_fn("upd_notes_empty"))
+        lay.addWidget(notes)
+
+        btns = QHBoxLayout()
+        btns.setSpacing(8)
+        btn_gh = QPushButton(t_fn("upd_btn_github"))
+        btn_gh.setObjectName("GhostBtn")
+        btn_gh.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_gh.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(info.release_url)))
+
+        btn_later = QPushButton(t_fn("upd_btn_later"))
+        btn_later.setObjectName("SecondaryBtn")
+        btn_later.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_later.clicked.connect(self.reject)
+
+        btn_dl = QPushButton(t_fn("upd_btn_download", new=info.latest_version))
+        btn_dl.setObjectName("PrimaryBtn")
+        btn_dl.setCursor(Qt.CursorShape.PointingHandCursor)
+        dl_url = info.asset_url or info.release_url
+        btn_dl.clicked.connect(lambda: (QDesktopServices.openUrl(QUrl(dl_url)), self.accept()))
+
+        btns.addWidget(btn_gh)
+        btns.addStretch(1)
+        btns.addWidget(btn_later)
+        btns.addWidget(btn_dl)
+        lay.addLayout(btns)
+
+
 class MiMuteWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -101,7 +182,7 @@ class MiMuteWindow(QMainWindow):
         if self._saved_state_dict:
             self.sound_opts, _ = apply_state_dict(self._saved_state_dict, None)
 
-        self.setWindowTitle("MiMute")
+        self.setWindowTitle(f"MiMute v{APP_VERSION}")
         self.resize(1060, 740)
         self.setMinimumSize(920, 640)
         self.setStyleSheet(QSS)
@@ -128,6 +209,9 @@ class MiMuteWindow(QMainWindow):
         self._usb_timer.timeout.connect(self._poll_usb)
         self._usb_timer.start(650)
         self._poll_usb()
+
+        self._upd_worker: Optional[UpdateCheckWorker] = None
+        QTimer.singleShot(1400, lambda: self._check_updates(silent=True))
 
     def t(self, key: str, **kw) -> str:
         s = STRINGS[self.lang][key]
@@ -161,11 +245,16 @@ class MiMuteWindow(QMainWindow):
         logo.setPixmap(logo_px)
         brand_name = QLabel("MiMute")
         brand_name.setStyleSheet("font-size: 14.5px; font-weight: 600; color: #FAFAFA; letter-spacing: -0.2px;")
-        ver_tag = QLabel("16W")
+        ver_tag = QPushButton(f"v{APP_VERSION}")
+        ver_tag.setCursor(Qt.CursorShape.PointingHandCursor)
+        ver_tag.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         ver_tag.setStyleSheet(
-            "background: #191920; border: 1px solid #272731; color: #71717A; "
-            "border-radius: 5px; padding: 1px 6px; font-size: 10px; font-weight: 600;"
+            "QPushButton { background: #191920; border: 1px solid #272731; color: #A1A1AA; "
+            "border-radius: 5px; padding: 1px 6px; font-size: 10.5px; font-weight: 600; "
+            "font-family: 'Menlo', 'Consolas', monospace; }"
+            "QPushButton:hover { color: #FAFAFA; border-color: #3F3F52; background: #22222C; }"
         )
+        ver_tag.clicked.connect(lambda: self._check_updates(silent=False))
         brand.addWidget(logo)
         brand.addWidget(brand_name)
         brand.addStretch(1)
@@ -1093,18 +1182,43 @@ class MiMuteWindow(QMainWindow):
         self.menu_help = mb.addMenu("")
         self.act_adfu_guide = QAction(self)
         self.act_adfu_guide.triggered.connect(lambda: self._try_switch(PAGE_BACKUP))
+        self.act_check_update = QAction(self)
+        self.act_check_update.triggered.connect(lambda: self._check_updates(silent=False))
         self.act_github = QAction(self)
         self.act_github.triggered.connect(
             lambda: QDesktopServices.openUrl(QUrl("https://github.com/mikemaz-dev/MiMute"))
         )
         self.menu_help.addAction(self.act_adfu_guide)
+        self.menu_help.addAction(self.act_check_update)
         self.menu_help.addAction(self.act_github)
+
+    def _check_updates(self, silent: bool = True):
+        if self._upd_worker is not None and self._upd_worker.isRunning():
+            return
+        w = UpdateCheckWorker(self)
+        self._upd_worker = w
+
+        def on_found(info: Optional[UpdateInfo]):
+            if info is not None:
+                self._append_log(f"Update available: v{APP_VERSION} -> v{info.latest_version}")
+                dlg = UpdateDialog(info, self.t, self)
+                dlg.exec()
+            elif not silent:
+                QMessageBox.information(self, self.t("m_check_update"), self.t("upd_up_to_date", cur=APP_VERSION))
+
+        def on_fail(err: str):
+            if not silent:
+                QMessageBox.warning(self, self.t("m_check_update"), self.t("upd_check_fail", err=err))
+
+        w.found.connect(on_found)
+        w.failed.connect(on_fail)
+        w.start()
 
     def _show_about(self):
         box = QMessageBox(self)
         box.setWindowTitle(self.t("m_about"))
         box.setTextFormat(Qt.TextFormat.RichText)
-        box.setText(self.t("about_body"))
+        box.setText(self.t("about_body", ver=APP_VERSION))
         ico_p = bundle_root() / "assets" / ("app_icon_256.png" if (bundle_root() / "assets" / "app_icon_256.png").is_file() else "app_icon.svg")
         if ico_p.is_file():
             box.setIconPixmap(QIcon(str(ico_p)).pixmap(64, 64))
@@ -1531,6 +1645,7 @@ class MiMuteWindow(QMainWindow):
             self.act_close.setText(self.t("m_close"))
             self.menu_help.setTitle(self.t("m_help"))
             self.act_adfu_guide.setText(self.t("m_adfu_guide"))
+            self.act_check_update.setText(self.t("m_check_update"))
             self.act_github.setText(self.t("m_github"))
         self._sync_state()
 

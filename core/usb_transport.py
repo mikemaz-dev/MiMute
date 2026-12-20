@@ -374,29 +374,33 @@ def start_adfus(adfu: AdfuClient, on_log: Optional[Callable[[str], None]] = None
     log = on_log or (lambda _: None)
     loader = loader_path("ADFUS.BIN").read_bytes()
 
-    # Probe resident ADFUS first with read_ram (supported by both Boot ROM & ADFUS)
-    # so we never send Boot-ROM-only 0xCC inquiry to a live ADFUS session (which triggers CSW status=2).
-    try:
-        cur = adfu.read_ram(ADFUS_ADDR, len(loader))
-        if cur == loader:
-            log("Reusing resident ADFUS in RAM.")
-            return
-    except Exception as exc:
-        log(f"Initial RAM probe failed ({exc!r}); attempting Boot ROM inquiry...")
-        adfu.drain()
-
+    # Ask Boot ROM 0xCC inquiry FIRST:
+    # - If Boot ROM is active (even when stale ADFUS bytes remain in SRAM after a soft reboot
+    #   or 10d6:1101 -> 10d6:10d6 switch), inquiry ALWAYS returns b"\x00CADFUD\x18QA\x00".
+    # - If ADFUS is already running in RAM, it rejects 0xCC; we then drain and verify resident RAM.
+    boot_rom_active = False
     try:
         inq = adfu.inquiry()
         log(f"Boot ROM inquiry: {inq!r}")
-        if inq != b"\x00CADFUD\x18QA\x00":
-            raise RuntimeError(f"Unexpected Boot ROM signature: {inq!r}")
+        if inq == b"\x00CADFUD\x18QA\x00":
+            boot_rom_active = True
     except Exception as exc:
+        log(f"0xCC inquiry declined ({exc!r}); checking if ADFUS is already running in RAM...")
         adfu.drain()
+
+    if not boot_rom_active:
+        try:
+            cur = adfu.read_ram(ADFUS_ADDR, len(loader))
+            if cur == loader:
+                log("Reusing live resident ADFUS in RAM.")
+                return
+        except Exception:
+            adfu.drain()
         raise RuntimeError(
             "Колонка осталась в прошлой USB-сессии ADFU. "
             "Отключите кабель USB-C, зажмите питание на 12 сек (для сброса) "
             "и снова войдите в ADFU («−» + кабель)."
-        ) from exc
+        )
 
     adfu.write_ram(ADFUS_ADDR, loader)
     if adfu.read_ram(ADFUS_ADDR, len(loader)) != loader:

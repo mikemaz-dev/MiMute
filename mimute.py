@@ -7,6 +7,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from core.paths import bundle_root
+from core.updater import APP_VERSION
 from ui.main_window import MiMuteWindow
 
 
@@ -58,7 +59,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("MiMute")
     app.setApplicationDisplayName("MiMute")
-    app.setApplicationVersion("1.1.1")
+    app.setApplicationVersion(APP_VERSION)
     app.setOrganizationName("mikemaz-dev")
     app.setOrganizationDomain("mikemaz-dev.github.io")
     app.setStyle("Fusion")

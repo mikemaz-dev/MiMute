@@ -203,9 +203,18 @@ STRINGS = {
         "m_close": "Закрыть окно",
         "m_help": "Справка",
         "m_adfu_guide": "Как войти в режим ADFU…",
+        "m_check_update": "Проверить обновления…",
         "m_github": "Репозиторий на GitHub",
+        "upd_title": "Доступно обновление MiMute",
+        "upd_sub": "Вышла новая версия: v{cur} → v{new}",
+        "upd_notes_empty": "Откройте страницу релиза на GitHub, чтобы посмотреть список изменений.",
+        "upd_btn_download": "Скачать v{new}",
+        "upd_btn_github": "Открыть на GitHub",
+        "upd_btn_later": "Позже",
+        "upd_up_to_date": "У вас установлена последняя версия MiMute v{cur}.",
+        "upd_check_fail": "Не удалось проверить обновления: {err}",
         "about_body": (
-            "<b>MiMute v1.1.1</b><br><br>"
+            "<b>MiMute v{ver}</b><br><br>"
             "Утилита для тихой прошивки и настройки Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) по USB-C без разборки.<br><br>"
             "• Полный 2-проходный read-only бэкап (MD25D80 / BY25D80) и откат<br>"
@@ -416,9 +425,18 @@ STRINGS = {
         "m_close": "Close Window",
         "m_help": "Help",
         "m_adfu_guide": "How to Enter ADFU Mode…",
+        "m_check_update": "Check for Updates…",
         "m_github": "GitHub Repository",
+        "upd_title": "MiMute Update Available",
+        "upd_sub": "A newer release is ready: v{cur} → v{new}",
+        "upd_notes_empty": "Open the GitHub release page to view full release notes.",
+        "upd_btn_download": "Download v{new}",
+        "upd_btn_github": "View on GitHub",
+        "upd_btn_later": "Later",
+        "upd_up_to_date": "You are running the latest version (MiMute v{cur}).",
+        "upd_check_fail": "Could not check for updates: {err}",
         "about_body": (
-            "<b>MiMute v1.1.1</b><br><br>"
+            "<b>MiMute v{ver}</b><br><br>"
             "Firmware studio for Xiaomi Mi Portable Bluetooth Speaker 16W "
             "(MDZ-36-DB / Actions ATS2819) over USB-C without disassembly.<br><br>"
             "• Verified 2-pass read-only backup (MD25D80 / BY25D80) &amp; stock recovery<br>"
