@@ -10,10 +10,10 @@ from typing import Callable, List, Optional
 from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
     QPlainTextEdit, QPushButton, QScrollArea, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from assets.icons import render_icon, render_pixmap
@@ -32,14 +32,17 @@ from core.profiles import (
     load_profile_dict, save_last_state, save_profile,
 )
 from core.sdk_bootstrap import download_and_verify_loaders, loaders_ready
-from core.updater import APP_VERSION, UpdateInfo, fetch_latest_update
+from core.updater import (
+    APP_VERSION, ApplyResult, UpdateInfo, apply_downloaded_update,
+    download_and_verify_update, fetch_latest_update, format_release_notes_html,
+)
 from core.usb_transport import AdfuClient, probe_usb_state
 from ui.i18n import STRINGS
 from ui.theme import QSS
 from ui.widgets import (
     AnimatedProgress, AudioDropZone, EventModeRow, MiniDot, ObsidianComboBox,
     PassportTile, PurpleFlowCard, RaycastSoundRow, SidebarNavRow, SliderRow,
-    SmoothStackedWidget, ToggleRow,
+    SmoothStackedWidget, ToggleRow, UpdateHintPopover, VersionBadge,
 )
 
 # Page indices
@@ -92,73 +95,214 @@ class UpdateCheckWorker(QThread):
             self.failed.emit(str(exc))
 
 
-class UpdateDialog(QDialog):
-    """Obsidian monochrome modal shown when a newer GitHub release is available."""
+class UpdateDownloadWorker(QThread):
+    progress = Signal(int, str)
+    succeeded = Signal(object)   # ApplyResult
+    failed = Signal(str)
 
-    def __init__(self, info: UpdateInfo, t_fn: Callable, parent=None):
+    def __init__(self, info: UpdateInfo, parent=None):
         super().__init__(parent)
         self._info = info
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    def run(self):
+        try:
+            dl = download_and_verify_update(
+                self._info,
+                on_progress=lambda p, m: self.progress.emit(p, m),
+                cancel_check=lambda: self._cancelled,
+            )
+            self.progress.emit(99, "Installing…")
+            res = apply_downloaded_update(dl.path, self._info)
+            self.progress.emit(100, res.message)
+            self.succeeded.emit(res)
+        except InterruptedError:
+            self.failed.emit("__cancelled__")
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class UpdateDialog(QDialog):
+    """Obsidian monochrome modal with in-app SHA-256 verified OTA downloader & installer."""
+
+    def __init__(self, info: UpdateInfo, t_fn: Callable, lang: str = "ru", parent=None):
+        super().__init__(parent)
+        self._info = info
+        self._t = t_fn
+        self._lang = lang
+        self._worker: Optional[UpdateDownloadWorker] = None
+        self.should_quit = False
+        self._can_auto = info.install_mode in ("mac_app", "win_exe") and bool(info.asset_url)
+
         self.setWindowTitle(t_fn("upd_title"))
         self.setModal(True)
-        self.setMinimumWidth(460)
-        self.setMaximumWidth(540)
+        self.setMinimumWidth(530)
+        self.setMaximumWidth(600)
         self.setStyleSheet(QSS + "QDialog { background-color: #0E0E13; color: #FAFAFA; }")
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
-        lay.setSpacing(12)
+        lay.setContentsMargins(24, 22, 24, 20)
+        lay.setSpacing(13)
 
         hdr = QHBoxLayout()
-        hdr.setSpacing(10)
+        hdr.setSpacing(12)
         ico = QLabel()
-        ico.setFixedSize(34, 34)
+        ico.setFixedSize(38, 38)
         ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ico.setStyleSheet(
-            "background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.32); border-radius: 9px;"
+            "background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(192, 132, 252, 0.34); border-radius: 10px;"
         )
-        ico.setPixmap(render_pixmap("download", "#D8B4FE", 16))
+        ico.setPixmap(render_pixmap("download", "#D8B4FE", 17))
         tbox = QVBoxLayout()
-        tbox.setSpacing(2)
+        tbox.setSpacing(3)
         title = QLabel(t_fn("upd_title"))
-        title.setStyleSheet("font-size: 16px; font-weight: 600; color: #FAFAFA;")
+        title.setStyleSheet("font-size: 16.5px; font-weight: 600; color: #FAFAFA; letter-spacing: -0.2px;")
         sub = QLabel(t_fn("upd_sub", cur=APP_VERSION, new=info.latest_version))
         sub.setStyleSheet("font-size: 12.5px; color: #A1A1AA;")
         tbox.addWidget(title)
         tbox.addWidget(sub)
+        ver_pill = QLabel(f"v{info.latest_version}")
+        ver_pill.setStyleSheet(
+            "background: rgba(168, 85, 247, 0.16); border: 1px solid rgba(192, 132, 252, 0.38); "
+            "color: #E9D5FF; border-radius: 7px; padding: 3px 9px; "
+            "font-family: 'Menlo', 'Consolas', monospace; font-size: 11px; font-weight: 600;"
+        )
         hdr.addWidget(ico)
         hdr.addLayout(tbox, 1)
+        hdr.addWidget(ver_pill, 0, Qt.AlignmentFlag.AlignVCenter)
         lay.addLayout(hdr)
 
-        notes = QPlainTextEdit()
-        notes.setObjectName("LogView")
-        notes.setReadOnly(True)
-        notes.setFixedHeight(145)
-        notes.setPlainText(info.notes if info.notes else t_fn("upd_notes_empty"))
-        lay.addWidget(notes)
+        if info.asset_url:
+            mode_txt = t_fn("upd_mode_auto" if self._can_auto else "upd_mode_open")
+            if info.asset_size > 0:
+                mode_txt += f"  •  {info.asset_size / (1024 * 1024):.1f} MB"
+            mode_lbl = QLabel(mode_txt)
+            mode_lbl.setWordWrap(True)
+            mode_lbl.setStyleSheet(
+                "background: rgba(52, 211, 153, 0.06); border: 1px solid rgba(52, 211, 153, 0.22); "
+                "border-radius: 8px; padding: 7px 11px; color: #6EE7B7; font-size: 11.5px;"
+            )
+            lay.addWidget(mode_lbl)
+
+        notes_hdr = QLabel(t_fn("upd_whats_new"))
+        notes_hdr.setObjectName("SectionLabel")
+        lay.addWidget(notes_hdr)
+
+        notes_card = QFrame()
+        notes_card.setStyleSheet(
+            "QFrame { background-color: #111117; border: 1px solid #1F1F29; border-radius: 11px; }"
+        )
+        ncl = QVBoxLayout(notes_card)
+        ncl.setContentsMargins(14, 12, 10, 12)
+        notes = QTextBrowser()
+        notes.setOpenExternalLinks(True)
+        notes.setFrameShape(QFrame.Shape.NoFrame)
+        notes.setFixedHeight(235)
+        notes.setStyleSheet(
+            "QTextBrowser { background: transparent; border: none; color: #D4D4D8; "
+            "selection-background-color: #A855F7; selection-color: #FFFFFF; }"
+        )
+        notes.setHtml(format_release_notes_html(info.notes, t_fn("upd_notes_empty"), lang=self._lang))
+        ncl.addWidget(notes)
+        lay.addWidget(notes_card)
+
+        self._prog = AnimatedProgress()
+        self._prog.setVisible(False)
+        lay.addWidget(self._prog)
+
+        self._status = QLabel("")
+        self._status.setWordWrap(True)
+        self._status.setVisible(False)
+        self._status.setStyleSheet("font-size: 12px; color: #A1A1AA;")
+        lay.addWidget(self._status)
 
         btns = QHBoxLayout()
         btns.setSpacing(8)
-        btn_gh = QPushButton(t_fn("upd_btn_github"))
-        btn_gh.setObjectName("GhostBtn")
-        btn_gh.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_gh.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(info.release_url)))
+        self._btn_gh = QPushButton(t_fn("upd_btn_github"))
+        self._btn_gh.setObjectName("GhostBtn")
+        self._btn_gh.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_gh.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(info.release_url)))
 
-        btn_later = QPushButton(t_fn("upd_btn_later"))
-        btn_later.setObjectName("SecondaryBtn")
-        btn_later.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_later.clicked.connect(self.reject)
+        self._btn_later = QPushButton(t_fn("upd_btn_later"))
+        self._btn_later.setObjectName("SecondaryBtn")
+        self._btn_later.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_later.clicked.connect(self._on_cancel_or_later)
 
-        btn_dl = QPushButton(t_fn("upd_btn_download", new=info.latest_version))
-        btn_dl.setObjectName("PrimaryBtn")
-        btn_dl.setCursor(Qt.CursorShape.PointingHandCursor)
-        dl_url = info.asset_url or info.release_url
-        btn_dl.clicked.connect(lambda: (QDesktopServices.openUrl(QUrl(dl_url)), self.accept()))
+        btn_key = "upd_btn_install" if self._can_auto else "upd_btn_download"
+        self._btn_action = QPushButton(t_fn(btn_key, new=info.latest_version))
+        self._btn_action.setObjectName("PrimaryBtn")
+        self._btn_action.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_action.clicked.connect(self._on_start_update)
 
-        btns.addWidget(btn_gh)
+        btns.addWidget(self._btn_gh)
         btns.addStretch(1)
-        btns.addWidget(btn_later)
-        btns.addWidget(btn_dl)
+        btns.addWidget(self._btn_later)
+        btns.addWidget(self._btn_action)
         lay.addLayout(btns)
+
+    def _on_cancel_or_later(self):
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
+            self._btn_later.setEnabled(False)
+            return
+        self.reject()
+
+    def _on_start_update(self):
+        if not self._info.asset_url:
+            QDesktopServices.openUrl(QUrl(self._info.release_url))
+            self.accept()
+            return
+        self._prog.setVisible(True)
+        self._prog.setProgress(2, "…")
+        self._status.setVisible(False)
+        self._btn_action.setEnabled(False)
+        self._btn_later.setText(self._t("upd_btn_cancel"))
+        self._btn_later.setEnabled(True)
+
+        w = UpdateDownloadWorker(self._info, self)
+        self._worker = w
+        w.progress.connect(lambda p, m: self._prog.setProgress(p, m))
+        w.succeeded.connect(self._on_update_done)
+        w.failed.connect(self._on_update_fail)
+        w.start()
+
+    def _on_update_done(self, res: ApplyResult):
+        if res.should_quit:
+            self._status.setStyleSheet("font-size: 12px; color: #34D399; font-weight: 500;")
+            self._status.setText(self._t("upd_status_installing"))
+            self._status.setVisible(True)
+            self.should_quit = True
+            QTimer.singleShot(350, self.accept)
+        else:
+            self._status.setStyleSheet("font-size: 12px; color: #34D399;")
+            self._status.setText(self._t("upd_status_opened", msg=res.message))
+            self._status.setVisible(True)
+            self._btn_later.setText(self._t("upd_btn_later"))
+            self._btn_later.setEnabled(True)
+            self._btn_action.setEnabled(True)
+
+    def _on_update_fail(self, err: str):
+        self._btn_later.setText(self._t("upd_btn_later"))
+        self._btn_later.setEnabled(True)
+        self._btn_action.setEnabled(True)
+        if err == "__cancelled__":
+            self._prog.setVisible(False)
+            self._status.setVisible(False)
+            return
+        self._prog.setProgress(0, "Error", error=True)
+        self._status.setStyleSheet("font-size: 12px; color: #FCA5A5;")
+        self._status.setText(self._t("upd_err", err=err))
+        self._status.setVisible(True)
+        self._btn_action.setText(self._t("upd_btn_retry"))
+
+    def closeEvent(self, event):
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
+            self._worker.wait(1500)
+        super().closeEvent(event)
 
 
 class MiMuteWindow(QMainWindow):
@@ -179,6 +323,7 @@ class MiMuteWindow(QMainWindow):
         self._suppress_autosave = True
         self._saved_state_dict: Optional[dict] = load_last_state_dict()
         self._active_profile_name: Optional[str] = None
+        self._available_update: Optional[UpdateInfo] = None
         if self._saved_state_dict:
             self.sound_opts, _ = apply_state_dict(self._saved_state_dict, None)
 
@@ -211,6 +356,9 @@ class MiMuteWindow(QMainWindow):
         self._poll_usb()
 
         self._upd_worker: Optional[UpdateCheckWorker] = None
+        self._ver_hover_timer = QTimer(self)
+        self._ver_hover_timer.setSingleShot(True)
+        self._ver_hover_timer.timeout.connect(self._show_ver_popover)
         QTimer.singleShot(1400, lambda: self._check_updates(silent=True))
 
     def t(self, key: str, **kw) -> str:
@@ -245,22 +393,18 @@ class MiMuteWindow(QMainWindow):
         logo.setPixmap(logo_px)
         brand_name = QLabel("MiMute")
         brand_name.setStyleSheet("font-size: 14.5px; font-weight: 600; color: #FAFAFA; letter-spacing: -0.2px;")
-        ver_tag = QPushButton(f"v{APP_VERSION}")
-        ver_tag.setCursor(Qt.CursorShape.PointingHandCursor)
-        ver_tag.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        ver_tag.setStyleSheet(
-            "QPushButton { background: #191920; border: 1px solid #272731; color: #A1A1AA; "
-            "border-radius: 5px; padding: 1px 6px; font-size: 10.5px; font-weight: 600; "
-            "font-family: 'Menlo', 'Consolas', monospace; }"
-            "QPushButton:hover { color: #FAFAFA; border-color: #3F3F52; background: #22222C; }"
-        )
-        ver_tag.clicked.connect(lambda: self._check_updates(silent=False))
+        self.ver_badge = VersionBadge(f"v{APP_VERSION}")
+        self.ver_badge.clicked.connect(self._on_ver_badge_clicked)
+        self.ver_badge.hover_changed.connect(self._on_ver_badge_hover)
         brand.addWidget(logo)
         brand.addWidget(brand_name)
         brand.addStretch(1)
-        brand.addWidget(ver_tag)
+        brand.addWidget(self.ver_badge)
         sb.addLayout(brand)
         sb.addSpacing(20)
+
+        self.ver_popover = UpdateHintPopover(self)
+        self.ver_popover.clicked.connect(self._on_ver_badge_clicked)
 
         self.nav_home = SidebarNavRow("home", "", "⌘1")
         self.nav_backup = SidebarNavRow("shield", "", "⌘2")
@@ -619,6 +763,15 @@ class MiMuteWindow(QMainWindow):
 
         self.s2_hash_lbl = QLabel(); self.s2_hash_lbl.setObjectName("MonoPill"); self.s2_hash_lbl.setVisible(False)
         cl.addWidget(self.s2_hash_lbl)
+
+        self.s2_patched_warn = QLabel()
+        self.s2_patched_warn.setWordWrap(True)
+        self.s2_patched_warn.setStyleSheet(
+            "background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.28); "
+            "border-radius: 8px; padding: 8px 10px; color: #FCD34D; font-size: 12px;"
+        )
+        self.s2_patched_warn.setVisible(False)
+        cl.addWidget(self.s2_patched_warn)
 
         # Optional per-speaker backup label (useful for multi-speaker households)
         lbl_box = QVBoxLayout(); lbl_box.setSpacing(5)
@@ -1192,6 +1345,50 @@ class MiMuteWindow(QMainWindow):
         self.menu_help.addAction(self.act_check_update)
         self.menu_help.addAction(self.act_github)
 
+    def _refresh_ver_popover_copy(self):
+        if self._available_update is not None:
+            self.ver_popover.setContent(
+                self.t("ver_tip_avail_title", new=self._available_update.latest_version),
+                self.t("ver_tip_avail_sub"),
+                has_update=True,
+            )
+        else:
+            self.ver_popover.setContent(
+                self.t("ver_tip_ok_title"),
+                self.t("ver_tip_ok_sub"),
+                has_update=False,
+            )
+
+    def _on_ver_badge_hover(self, entering: bool):
+        if entering:
+            self._ver_hover_timer.start(110)
+        else:
+            self._ver_hover_timer.stop()
+            self.ver_popover.scheduleHide(220)
+
+    def _show_ver_popover(self, auto_hide_ms: int = 0):
+        self._refresh_ver_popover_copy()
+        self.ver_popover.showAnchored(self.ver_badge, auto_hide_ms=auto_hide_ms)
+
+    def _open_update_dialog(self, info: UpdateInfo):
+        self.ver_popover.hideImmediately()
+        dlg = UpdateDialog(info, self.t, self.lang, self)
+        dlg.exec()
+        if dlg.should_quit:
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
+        else:
+            # Gently remind the user where the update pill lives if they chose "Later"
+            QTimer.singleShot(250, lambda: self._show_ver_popover(auto_hide_ms=4200))
+
+    def _on_ver_badge_clicked(self):
+        self.ver_popover.hideImmediately()
+        if self._available_update is not None:
+            self._open_update_dialog(self._available_update)
+        else:
+            self._check_updates(silent=False)
+
     def _check_updates(self, silent: bool = True):
         if self._upd_worker is not None and self._upd_worker.isRunning():
             return
@@ -1199,10 +1396,15 @@ class MiMuteWindow(QMainWindow):
         self._upd_worker = w
 
         def on_found(info: Optional[UpdateInfo]):
+            self._available_update = info
+            self.ver_badge.setUpdateAvailable(info is not None)
+            self._refresh_ver_popover_copy()
             if info is not None:
-                self._append_log(f"Update available: v{APP_VERSION} -> v{info.latest_version}")
-                dlg = UpdateDialog(info, self.t, self)
-                dlg.exec()
+                self._append_log(
+                    f"Update available: v{APP_VERSION} -> v{info.latest_version} "
+                    f"(mode={info.install_mode}, asset={info.asset_name})"
+                )
+                self._open_update_dialog(info)
             elif not silent:
                 QMessageBox.information(self, self.t("m_check_update"), self.t("upd_up_to_date", cur=APP_VERSION))
 
@@ -1441,7 +1643,7 @@ class MiMuteWindow(QMainWindow):
         self.ins_files_hdr.setText(self.t("ins_files_hdr", n=len(rep.files)))
         self.ins_table.setRowCount(len(rep.files))
         for row, fe in enumerate(rep.files):
-            hi = fe.name in ("TTS_RC.LIB", "CONFIG.BIN")
+            hi = fe.name in ("TTS_RC.LIB", "CONFIG.BIN", "COMMON.DRV")
             it_name = QTableWidgetItem(fe.name)
             it_off = QTableWidgetItem(f"0x{fe.offset:05X}")
             sz_txt = f"{fe.length / 1024:.1f} KiB" if fe.length >= 1024 else f"{fe.length} B"
@@ -1624,6 +1826,7 @@ class MiMuteWindow(QMainWindow):
         self.rec_sub.setText(self.t("rec_sub"))
         self.rec_file_lbl.setText(self.t("rec_file_lbl"))
         self.btn_rec_pick.setText(self.t("rec_btn_pick"))
+        self._refresh_ver_popover_copy()
         self.btn_rec_restore.setText(self.t("rec_btn_restore"))
         self.btn_rec_cancel.setText(self.t("s2_btn_cancel"))
 
@@ -1735,8 +1938,15 @@ class MiMuteWindow(QMainWindow):
 
         # Backup page
         if self.backup_info:
-            self.s2_dot.setColor("#34D399")
-            self.s2_status_lbl.setText(self.t("s2_backup_ok", fw=self.backup_info.fw_version, files=self.backup_info.file_count))
+            if self.backup_info.is_patched:
+                self.s2_dot.setColor("#FBBF24")
+                self.s2_status_lbl.setText(self.t("s2_backup_patched_ok", fw=self.backup_info.fw_version, files=self.backup_info.file_count))
+                self.s2_patched_warn.setText(self.t("s2_patched_warn"))
+                self.s2_patched_warn.setVisible(True)
+            else:
+                self.s2_dot.setColor("#34D399")
+                self.s2_status_lbl.setText(self.t("s2_backup_ok", fw=self.backup_info.fw_version, files=self.backup_info.file_count))
+                self.s2_patched_warn.setVisible(False)
             self.s2_hash_lbl.setText(f"{self.backup_info.path.name}  •  SHA-256: {self.backup_info.sha256[:20]}…")
             self.s2_hash_lbl.setVisible(True)
             self.btn_s2_next.setVisible(True)
@@ -1744,6 +1954,7 @@ class MiMuteWindow(QMainWindow):
             self.s2_dot.setColor("#FBBF24")
             self.s2_status_lbl.setText(self.t("s2_backup_none"))
             self.s2_hash_lbl.setVisible(False)
+            self.s2_patched_warn.setVisible(False)
             self.btn_s2_next.setVisible(False)
         self.btn_dump.setEnabled(self.sdk_ok and not busy)
         self.btn_import_backup.setEnabled(not busy)
@@ -1752,12 +1963,12 @@ class MiMuteWindow(QMainWindow):
         # Sound page
         for pid, card in self.preset_cards.items():
             card.setSelected(pid == self.sound_opts.poweron_preset)
-        any_custom_ev = (
-            self.sound_opts.poweroff_mode == "custom"
-            or self.sound_opts.bt_conn_mode == "custom"
-            or self.sound_opts.batt_low_mode == "custom"
+        any_active_ev = (
+            self.sound_opts.poweroff_mode != "silent"
+            or self.sound_opts.bt_conn_mode != "silent"
+            or self.sound_opts.batt_low_mode != "silent"
         )
-        self.vol_card.setVisible(self.sound_opts.poweron_preset != "silent" or any_custom_ev)
+        self.vol_card.setVisible(self.sound_opts.poweron_preset != "silent" or any_active_ev)
         self.drop_zone.setVisible(self.sound_opts.poweron_preset == "custom")
         self.btn_prof_del.setEnabled(self._active_profile_name is not None and not busy)
         self.btn_build.setEnabled(has_bak and not busy)
@@ -1918,7 +2129,8 @@ class MiMuteWindow(QMainWindow):
 
         def done(info: BackupInfo):
             self.backup_info = info
-            self.recovery_info = info
+            if not info.is_patched or self.recovery_info is None or self.recovery_info.is_patched:
+                self.recovery_info = info
             self.btn_dump_cancel.setVisible(False)
             self._invalidate_build()
             self._load_backup_report(info.path)
@@ -1938,7 +2150,8 @@ class MiMuteWindow(QMainWindow):
         try:
             info = inspect_logical_image(Path(path))
             self.backup_info = info
-            self.recovery_info = info
+            if not info.is_patched or self.recovery_info is None or self.recovery_info.is_patched:
+                self.recovery_info = info
             self._invalidate_build()
             self._load_backup_report(info.path)
             self._append_log(f"Imported verified backup: {info.path.name} (FW v{info.fw_version})")
@@ -2248,6 +2461,11 @@ class MiMuteWindow(QMainWindow):
             self._append_log(f"Recovery failed: {msg}")
 
         self._start_worker(task, self.rec_prog.setProgress, done, err)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "ver_popover") and self.ver_popover.isVisible():
+            self.ver_popover.reposition(self.ver_badge)
 
     def closeEvent(self, event):
         stop_preview()

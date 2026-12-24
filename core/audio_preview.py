@@ -12,6 +12,7 @@ def stop_preview():
     if _current_proc is not None and _current_proc.poll() is None:
         try:
             _current_proc.terminate()
+            _current_proc.wait(timeout=0.3)
         except Exception:
             pass
     _current_proc = None

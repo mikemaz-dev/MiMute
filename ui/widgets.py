@@ -4,9 +4,13 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from PySide6.QtCore import (
-    Property, QEasingCurve, QPropertyAnimation, QRectF, Qt, QVariantAnimation, Signal,
+    Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, Qt, QTimer,
+    QVariantAnimation, Signal,
 )
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPen
+from PySide6.QtGui import (
+    QColor, QDragEnterEvent, QDropEvent, QFont, QFontMetrics, QPainter,
+    QPainterPath, QPen,
+)
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QProgressBar,
     QPushButton, QSizePolicy, QSlider, QStackedWidget, QVBoxLayout, QWidget,
@@ -879,3 +883,300 @@ class PassportTile(QFrame):
         self.key_lbl.setText(key)
         self.val_lbl.setText(val)
         self.val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {accent}; background: transparent;")
+
+
+class VersionBadge(QWidget):
+    """Minimal obsidian version pill with a gentle pulsing dot when an update is available."""
+
+    clicked = Signal()
+    hover_changed = Signal(bool)
+
+    def __init__(self, version_text: str, parent=None):
+        super().__init__(parent)
+        self._text = version_text
+        self._has_update = False
+        self._hovered = False
+        self._phase = 0.0
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+        self._font = QFont("Menlo")
+        self._font.setStyleHint(QFont.StyleHint.Monospace)
+        self._font.setPixelSize(10)
+        self._font.setWeight(QFont.Weight.DemiBold)
+
+        self._anim = QVariantAnimation(self)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(2.0 * math.pi)
+        self._anim.setDuration(2400)
+        self._anim.setLoopCount(-1)
+        self._anim.valueChanged.connect(self._on_tick)
+
+        self._update_metrics()
+
+    def _on_tick(self, val):
+        self._phase = float(val)
+        self.update()
+
+    def _update_metrics(self):
+        fm = QFontMetrics(self._font)
+        tw = fm.horizontalAdvance(self._text)
+        extra = 12 if self._has_update else 0
+        self.setFixedSize(tw + 14 + extra, 21)
+
+    def setUpdateAvailable(self, available: bool):
+        if self._has_update == available:
+            return
+        self._has_update = available
+        self._update_metrics()
+        if available:
+            self._anim.start()
+        else:
+            self._anim.stop()
+            self._phase = 0.0
+        self.update()
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.update()
+        self.hover_changed.emit(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.update()
+        self.hover_changed.emit(False)
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        r = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
+
+        if self._has_update:
+            bg = QColor(168, 85, 247, 56 if self._hovered else 36)
+            border = QColor(216, 180, 254, 195 if self._hovered else 120)
+            txt_col = QColor("#FFFFFF" if self._hovered else "#F3E8FF")
+        else:
+            bg = QColor("#22222C" if self._hovered else "#181820")
+            border = QColor("#3F3F52" if self._hovered else "#272731")
+            txt_col = QColor("#FAFAFA" if self._hovered else "#A1A1AA")
+
+        p.setBrush(bg)
+        p.setPen(QPen(border, 1.0))
+        p.drawRoundedRect(r, 6.0, 6.0)
+
+        text_left = 7.0
+        if self._has_update:
+            cx, cy = 10.0, self.height() / 2.0
+            # Soft breathing halo
+            pulse = 0.5 - 0.5 * math.cos(self._phase)  # 0 -> 1 -> 0 smoothly
+            halo = QColor("#C084FC")
+            halo.setAlphaF(0.42 * (1.0 - pulse))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(halo)
+            hr = 2.6 + 3.8 * pulse
+            p.drawEllipse(QPointF(cx, cy), hr, hr)
+
+            # Crisp jewel center dot
+            p.setBrush(QColor("#D8B4FE" if self._hovered else "#C084FC"))
+            p.drawEllipse(QPointF(cx, cy), 2.5, 2.5)
+            text_left = 17.0
+
+        p.setFont(self._font)
+        p.setPen(txt_col)
+        text_rect = QRectF(text_left, 0.0, self.width() - text_left - 5.0, float(self.height()))
+        p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignCenter, self._text)
+        p.end()
+
+
+class UpdateHintPopover(QWidget):
+    """Floating obsidian popover anchored directly to the right of VersionBadge."""
+
+    clicked = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._has_update = False
+        self._arrow_y = 24.0
+        self._hovered = False
+        self._anchor: Optional[QWidget] = None
+
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setVisible(False)
+
+        lay = QVBoxLayout(self)
+        # Left margin reserves 7px for the left-pointing pointer arrow + 13px inner padding
+        lay.setContentsMargins(20, 10, 14, 10)
+        lay.setSpacing(3)
+
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(7)
+        self._dot = MiniDot("#34D399", pulsing=False)
+        self._title = QLabel()
+        self._title.setStyleSheet(
+            "font-size: 12px; font-weight: 600; color: #FAFAFA; background: transparent; border: none;"
+        )
+        self._pill = QLabel("NEW")
+        self._pill.setStyleSheet(
+            "background: rgba(168, 85, 247, 0.18); border: 1px solid rgba(192, 132, 252, 0.36); "
+            "color: #E9D5FF; border-radius: 4px; padding: 0px 5px; font-size: 9px; font-weight: 700; "
+            "letter-spacing: 0.4px;"
+        )
+        top.addWidget(self._dot)
+        top.addWidget(self._title)
+        top.addStretch(1)
+        top.addWidget(self._pill)
+
+        self._sub = QLabel()
+        self._sub.setStyleSheet(
+            "font-size: 11px; color: #A1A1AA; background: transparent; border: none; padding-left: 19px;"
+        )
+
+        lay.addLayout(top)
+        lay.addWidget(self._sub)
+
+        self._eff = QGraphicsOpacityEffect(self)
+        self._eff.setOpacity(0.0)
+        self.setGraphicsEffect(self._eff)
+        self._fade = QPropertyAnimation(self._eff, b"opacity", self)
+        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade.finished.connect(self._on_fade_done)
+
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.timeout.connect(self._do_fade_out)
+
+    def _on_fade_done(self):
+        if self._eff.opacity() <= 0.01:
+            self.setVisible(False)
+
+    def setContent(self, title: str, subtitle: str, has_update: bool):
+        self._has_update = has_update
+        self._title.setText(title)
+        self._sub.setText(subtitle)
+        self._pill.setVisible(has_update)
+        self._dot.setColor("#C084FC" if has_update else "#34D399")
+        self.adjustSize()
+        self.setFixedWidth(max(222, self.sizeHint().width() + 4))
+        self.adjustSize()
+        self.update()
+
+    def reposition(self, anchor: Optional[QWidget] = None):
+        if anchor is not None:
+            self._anchor = anchor
+        if self._anchor is None or self.parentWidget() is None:
+            return
+        parent = self.parentWidget()
+        a_pos = self._anchor.mapTo(parent, QPointF(0, 0).toPoint())
+        a_center_y = a_pos.y() + self._anchor.height() / 2.0
+        x = min(a_pos.x() + self._anchor.width() + 6, parent.width() - self.width() - 14)
+        y = max(10, min(int(a_center_y - self.height() / 2.0), parent.height() - self.height() - 10))
+        self._arrow_y = max(14.0, min(self.height() - 14.0, a_center_y - y))
+        self.move(x, y)
+        self.update()
+
+    def showAnchored(self, anchor: QWidget, auto_hide_ms: int = 0):
+        self._hide_timer.stop()
+        if anchor.parentWidget() and anchor.parentWidget().layout():
+            anchor.parentWidget().layout().activate()
+        self.reposition(anchor)
+        self.raise_()
+        if not self.isVisible():
+            self._eff.setOpacity(0.0)
+            self.setVisible(True)
+        self._fade.stop()
+        self._fade.setDuration(150)
+        self._fade.setStartValue(self._eff.opacity())
+        self._fade.setEndValue(1.0)
+        self._fade.start()
+        if auto_hide_ms > 0:
+            self._hide_timer.start(auto_hide_ms)
+        QTimer.singleShot(0, lambda: self.reposition(anchor))
+
+    def scheduleHide(self, delay_ms: int = 220):
+        if self._hovered:
+            return
+        self._hide_timer.start(delay_ms)
+
+    def _do_fade_out(self):
+        if self._hovered or not self.isVisible():
+            return
+        self._fade.stop()
+        self._fade.setDuration(170)
+        self._fade.setStartValue(self._eff.opacity())
+        self._fade.setEndValue(0.0)
+        self._fade.start()
+
+    def hideImmediately(self):
+        self._hide_timer.stop()
+        self._fade.stop()
+        self._eff.setOpacity(0.0)
+        self.setVisible(False)
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self._hide_timer.stop()
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.update()
+        self.scheduleHide(180)
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.hideImmediately()
+            self.clicked.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        left_x = 7.0
+        w = float(self.width())
+        h = float(self.height())
+        r = 10.0
+        ay = self._arrow_y
+        ah = 6.0
+
+        path = QPainterPath()
+        path.moveTo(left_x + r, 1.0)
+        path.lineTo(w - r, 1.0)
+        path.quadTo(w - 1.0, 1.0, w - 1.0, 1.0 + r)
+        path.lineTo(w - 1.0, h - r - 1.0)
+        path.quadTo(w - 1.0, h - 1.0, w - r, h - 1.0)
+        path.lineTo(left_x + r, h - 1.0)
+        path.quadTo(left_x, h - 1.0, left_x, h - r - 1.0)
+        path.lineTo(left_x, ay + ah)
+        path.lineTo(1.0, ay)
+        path.lineTo(left_x, ay - ah)
+        path.lineTo(left_x, 1.0 + r)
+        path.quadTo(left_x, 1.0, left_x + r, 1.0)
+        path.closeSubpath()
+
+        bg = QColor("#16161F" if self._hovered else "#121218")
+        if self._has_update:
+            border = QColor(216, 180, 254, 150 if self._hovered else 95)
+        else:
+            border = QColor("#363646" if self._hovered else "#272733")
+
+        p.fillPath(path, bg)
+        p.setPen(QPen(border, 1.0))
+        p.drawPath(path)
+        p.end()

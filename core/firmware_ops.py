@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
+from core.audio_preview import stop_preview
 from core.config_ops import (
     SpeakerConfig, can_patch_bt_name_vram_bypass, parse_speaker_config,
     patch_common_drv_bt_name, patch_config_bin,
@@ -66,6 +67,7 @@ class BackupInfo:
     sdk_version: str
     lfi_base: int
     file_count: int
+    is_patched: bool = False
 
 
 @dataclass
@@ -132,6 +134,14 @@ def _find_lfi_file(img: bytes, lfi_base: int, target_83: bytes) -> Optional[Tupl
         i += 1
 
 
+def _is_tts_patched(tts: bytes) -> bool:
+    """Return True if TTS_RC.LIB shows MiMute's 4-frame silence table signature."""
+    if len(tts) < AUDIO_START:
+        return False
+    _, w1_sil = struct.unpack_from("<II", tts, 16 + SILENCE_SLOT * 8)
+    return (w1_sil & 0xFFFFF) == 4 * FRAME_SIZE
+
+
 def inspect_logical_image(path: Path) -> BackupInfo:
     img = path.read_bytes()
     lfi_base = img.find(b"\x55\xaa\xf0\x0f")
@@ -175,6 +185,9 @@ def inspect_logical_image(path: Path) -> BackupInfo:
     if dir_ck != struct.unpack_from("<I", head, 16)[0]:
         raise ValueError("LFI directory checksum mismatch.")
 
+    tts_found = _find_lfi_file(img, lfi_base, TTS_NAME)
+    is_patched = _is_tts_patched(tts_found[2]) if tts_found else False
+
     return BackupInfo(
         path=path,
         sha256=hashlib.sha256(img).hexdigest(),
@@ -183,6 +196,7 @@ def inspect_logical_image(path: Path) -> BackupInfo:
         sdk_version=sdk_ver,
         lfi_base=lfi_base,
         file_count=i,
+        is_patched=is_patched,
     )
 
 
@@ -211,16 +225,14 @@ def inspect_firmware_details(path: Path) -> FirmwareReport:
 
     tts_found = _find_lfi_file(img, lfi_base, TTS_NAME)
     active_slots = 0
-    already_patched = False
+    already_patched = info.is_patched
     if tts_found:
         tts = tts_found[2]
         for slot in range(0, (AUDIO_START - 16) // 8):
             _, w1 = struct.unpack_from("<II", tts, 16 + slot * 8)
             if (w1 & 0xFFFFF) > 0:
                 active_slots += 1
-        _, w1_sil = struct.unpack_from("<II", tts, 16 + SILENCE_SLOT * 8)
-        if (w1_sil & 0xFFFFF) == 4 * FRAME_SIZE:
-            already_patched = True
+        already_patched = _is_tts_patched(tts)
 
     common_found = _find_lfi_file(img, lfi_base, COMMON_NAME)
     bt_bypass_ok = can_patch_bt_name_vram_bypass(common_found[2]) if common_found else False
@@ -270,14 +282,30 @@ def extract_all_tts_clips(backup_path: Path, out_dir: Path) -> int:
     return count
 
 
-def find_existing_backup() -> Optional[BackupInfo]:
+def list_verified_backups() -> List[BackupInfo]:
+    """Return all valid backups sorted newest-first, prioritizing clean stock dumps."""
     d = backups_dir()
+    stock: List[BackupInfo] = []
+    patched: List[BackupInfo] = []
     for p in sorted(d.glob("*.bin"), key=lambda x: x.stat().st_mtime, reverse=True):
         try:
-            return inspect_logical_image(p)
+            info = inspect_logical_image(p)
         except Exception:
             continue
-    return None
+        if info.is_patched:
+            patched.append(info)
+        else:
+            stock.append(info)
+    return stock + patched
+
+
+def find_existing_backup(prefer_stock: bool = True) -> Optional[BackupInfo]:
+    items = list_verified_backups()
+    if not items:
+        return None
+    if prefer_stock:
+        return items[0]
+    return max(items, key=lambda b: b.path.stat().st_mtime)
 
 
 def dump_stock_backup(
@@ -325,16 +353,24 @@ def dump_stock_backup(
         prog(96, "Validating all firmware checksums…")
         ts = time.strftime("%Y%m%d_%H%M%S")
         safe_lbl = "".join(c if c.isalnum() or c in "-_" else "_" for c in label.strip()).strip("_")[:24]
-        fname = f"mdz36db_{safe_lbl}_backup_{ts}.bin" if safe_lbl else f"mdz36db_backup_{ts}.bin"
+        raw_img = passes[0][0]
+        lfi_off = raw_img.find(b"\x55\xaa\xf0\x0f")
+        tts_chk = _find_lfi_file(raw_img, lfi_off, TTS_NAME) if lfi_off >= 0 else None
+        dump_is_patched = _is_tts_patched(tts_chk[2]) if tts_chk else False
+        kind = "patched_backup" if dump_is_patched else "backup"
+        fname = f"mdz36db_{safe_lbl}_{kind}_{ts}.bin" if safe_lbl else f"mdz36db_{kind}_{ts}.bin"
         out_path = backups_dir() / fname
-        out_path.write_bytes(passes[0][0])
+        out_path.write_bytes(raw_img)
         info = inspect_logical_image(out_path)
         os.chmod(out_path, 0o444)
         sha_path = out_path.with_suffix(".bin.sha256")
         sha_path.write_text(f"{info.sha256}  {out_path.name}\n")
         os.chmod(sha_path, 0o444)
 
-        log(f"Verified backup saved (FW v{info.fw_version}, {info.file_count} files): {out_path}")
+        if info.is_patched:
+            log(f"WARNING: Speaker already contains a patched TTS bank! Saved separately as: {out_path}")
+        else:
+            log(f"Verified stock backup saved (FW v{info.fw_version}, {info.file_count} files): {out_path}")
         prog(100, f"Backup verified (FW v{info.fw_version})")
         return info
 
@@ -371,11 +407,20 @@ def _has_mp3_encoder() -> bool:
 
 
 def _write_16k_wav(dst_wav: Path, samples: List[int]):
-    with wave.open(str(dst_wav), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(16000)
-        wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    raw = struct.pack(f"<{len(samples)}h", *samples)
+    for attempt in range(3):
+        try:
+            with wave.open(str(dst_wav), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(16000)
+                wf.writeframes(raw)
+            return
+        except PermissionError:
+            stop_preview()
+            if attempt == 2:
+                raise
+            time.sleep(0.05)
 
 
 def _decode_audio_to_16k_mono(src: Path) -> List[int]:
@@ -453,6 +498,7 @@ def render_preview_wav(preset: str, peak_db: int, custom_audio: Optional[Path] =
     """Produce a WAV scaled to exact `peak_db` for instant live preview."""
     if preset == "silent":
         return None
+    stop_preview()
     out = builds_dir() / "_live_preview.wav"
     if preset == "custom":
         if not custom_audio or not custom_audio.is_file():
@@ -481,6 +527,9 @@ def render_event_preview_wav(
     peak_db: int = -21,
 ) -> Optional[Path]:
     """Produce a preview WAV for Power Off / BT Connected / Battery Low (soft preset or custom file)."""
+    if mode == "silent":
+        return None
+    stop_preview()
     if mode == "custom":
         if not custom_audio or not custom_audio.is_file():
             return None
@@ -493,7 +542,17 @@ def render_event_preview_wav(
         "batt_low": "batt_low_soft.wav",
     }
     p = presets_dir() / preset_map[event_key]
-    return p if p.is_file() else None
+    if not p.is_file():
+        return None
+    if peak_db == -21:
+        return p
+    with wave.open(str(p), "rb") as wf:
+        samples = struct.unpack(f"<{wf.getnframes()}h", wf.readframes(wf.getnframes()))
+    gain = 10.0 ** ((float(peak_db) - (-21.0)) / 20.0)
+    scaled = [max(-32768, min(32767, int(round(x * gain)))) for x in samples]
+    out = builds_dir() / f"_preview_{event_key}.wav"
+    _write_16k_wav(out, scaled)
+    return out
 
 
 def _encode_wav_to_mp3(wav_path: Path) -> bytes:
@@ -617,10 +676,18 @@ def build_patched_image(
     ]
     for slot, mode, custom_p, preset_mp3, label, soft_desc, tag in event_specs:
         if mode == "soft":
-            b = (presets_dir() / preset_mp3).read_bytes()
-            _check_mp3_frames(b, preset_mp3)
-            event_blobs[slot] = b
-            summary.append(f"{label}: {soft_desc}")
+            if sound.poweron_db == -21 or not _has_mp3_encoder():
+                b = (presets_dir() / preset_mp3).read_bytes()
+                _check_mp3_frames(b, preset_mp3)
+                event_blobs[slot] = b
+                summary.append(f"{label}: {soft_desc} (-21 dB)")
+            else:
+                wav_p = render_event_preview_wav(tag, "soft", peak_db=sound.poweron_db)
+                assert wav_p is not None
+                b = _encode_wav_to_mp3(wav_p)
+                event_blobs[slot] = b
+                log(f"Encoded soft {tag} @ {sound.poweron_db} dB ({len(b)} B)")
+                summary.append(f"{label}: {soft_desc} ({sound.poweron_db} dB)")
         elif mode == "custom":
             b = _encode_custom_event_mp3(custom_p, tag, sound.poweron_db, log)  # type: ignore[arg-type]
             event_blobs[slot] = b

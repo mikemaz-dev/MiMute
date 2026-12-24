@@ -366,4 +366,13 @@ QHeaderView::section {
     font-weight: 600;
     text-align: left;
 }
+
+QToolTip {
+    background-color: #14141B;
+    color: #E4E4E7;
+    border: 1px solid #2C2C38;
+    border-radius: 7px;
+    padding: 5px 9px;
+    font-size: 11.5px;
+}
 """
