@@ -1,0 +1,16 @@
+{
+  "name": "MiMute - Firmware & DSP Studio for Xiaomi MDZ-36-DB",
+  "short_name": "MiMute",
+  "description": "Free open-source macOS & Windows studio to silence voice prompts, customize 36 sound slots & 8 themes, tune DSP EQ, and extend auto-off on Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB) over USB-C.",
+  "start_url": "/MiMute/",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "icons": [
+    {
+      "src": "images/logo.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}

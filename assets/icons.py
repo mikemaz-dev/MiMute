@@ -97,6 +97,39 @@ _SVGS = {
         '<path d="M15.5 8.5a5 5 0 010 7M18.5 5.8a9 9 0 010 12.4" '
         'stroke="{c}" stroke-width="1.6" stroke-linecap="round" fill="none"/>'
     ),
+    "coffee": (
+        '<path d="M17 8h1.5a3 3 0 010 6H17" stroke="{c}" stroke-width="1.65" stroke-linecap="round" fill="none"/>'
+        '<path d="M4 8h13v6a5 5 0 01-5 5H9a5 5 0 01-5-5V8z" '
+        'stroke="{c}" stroke-width="1.65" stroke-linejoin="round" fill="none"/>'
+        '<path d="M8 3.5c0 1.2 1 1.2 1 2.4M12 3.5c0 1.2 1 1.2 1 2.4" '
+        'stroke="{c}" stroke-width="1.5" stroke-linecap="round" fill="none"/>'
+    ),
+    "star": (
+        '<path d="M12 3.2l2.65 5.36 5.92.86-4.28 4.18 1.01 5.9L12 16.72 6.7 19.5l1.01-5.9-4.28-4.18 5.92-.86L12 3.2z" '
+        'stroke="{c}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    ),
+    "snowflake": (
+        '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5" '
+        'stroke="{c}" stroke-width="1.55" stroke-linecap="round" fill="none"/>'
+        '<path d="M9.8 4.8L12 6.8l2.2-2M9.8 19.2L12 17.2l2.2 2" '
+        'stroke="{c}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    ),
+    "sparkles": (
+        '<path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3z" '
+        'stroke="{c}" stroke-width="1.6" stroke-linejoin="round" fill="none"/>'
+        '<path d="M18.5 3.5v3M17 5h3M5.5 16.5v3M4 18h3" '
+        'stroke="{c}" stroke-width="1.5" stroke-linecap="round" fill="none"/>'
+    ),
+    "equalizer": (
+        '<path d="M4 18v-5M8 18V8M12 18v-8M16 18V5M20 18v-7" '
+        'stroke="{c}" stroke-width="1.8" stroke-linecap="round" fill="none"/>'
+    ),
+    "chevron_down": (
+        '<path d="M6 9l6 6 6-6" stroke="{c}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    ),
+    "chevron_right": (
+        '<path d="M9 6l6 6-6 6" stroke="{c}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    ),
 }
 
 

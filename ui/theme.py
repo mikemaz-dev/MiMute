@@ -257,8 +257,9 @@ QLineEdit#ModernInput:disabled {
     border-color: #1C1C22;
 }
 
-/* Monochrome obsidian ComboBox (profile selector) */
+/* Monochrome obsidian ComboBox (profile / theme / slot selector) */
 QComboBox#ModernCombo {
+    combobox-popup: 0;
     background-color: #14141A;
     color: #F4F4F5;
     border: 1px solid #262632;
@@ -271,27 +272,45 @@ QComboBox#ModernCombo:hover {
     border-color: #38384A;
     background-color: #181820;
 }
-QComboBox#ModernCombo:focus {
+QComboBox#ModernCombo:focus,
+QComboBox#ModernCombo:on {
     border-color: #A855F7;
 }
 QComboBox#ModernCombo::drop-down {
     border: none;
     width: 24px;
+    background: transparent;
 }
 QComboBox#ModernCombo::down-arrow {
     image: none;
     width: 0px;
     height: 0px;
 }
-QComboBox#ModernCombo QAbstractItemView {
-    background-color: #14141A;
-    color: #F4F4F5;
-    border: 1px solid #2C2C38;
-    border-radius: 8px;
-    padding: 4px;
-    selection-background-color: #252533;
-    selection-color: #FFFFFF;
+QListView#ObsidianPopupView {
+    background-color: #13131A;
+    color: #E4E4E7;
+    border: 1px solid #2E2E3E;
+    border-radius: 10px;
+    padding: 5px;
     outline: 0;
+    selection-background-color: transparent;
+    selection-color: #FFFFFF;
+}
+QListView#ObsidianPopupView::item {
+    min-height: 26px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: none;
+    color: #D4D4D8;
+    background-color: transparent;
+}
+QListView#ObsidianPopupView::item:hover {
+    background-color: #1E1E2B;
+    color: #FAFAFA;
+}
+QListView#ObsidianPopupView::item:selected {
+    background-color: rgba(168, 85, 247, 0.24);
+    color: #FFFFFF;
 }
 
 /* Monochrome PurpleFlow/Raycast Slider */
@@ -339,6 +358,28 @@ QPushButton#ChipBtn[active="true"] {
     background-color: #242430;
     color: #FAFAFA;
     border: 1px solid #4C3F6E;
+}
+
+/* DSP EQ Preset buttons with clear selected highlight */
+QPushButton#EqPresetBtn {
+    background-color: #15151C;
+    color: #A1A1AA;
+    border: 1px solid #262632;
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+QPushButton#EqPresetBtn:hover {
+    background-color: #1C1C26;
+    border-color: #3A3A4E;
+    color: #FAFAFA;
+}
+QPushButton#EqPresetBtn[active="true"] {
+    background-color: rgba(168, 85, 247, 0.20);
+    color: #FFFFFF;
+    border: 1px solid #A855F7;
+    font-weight: 600;
 }
 
 /* Inspector file table */

@@ -41,6 +41,17 @@ def builds_dir() -> Path:
     return d
 
 
+def cache_dir() -> Path:
+    """Temporary directory for preview WAVs and transient audio conversion files."""
+    d = app_data_dir() / "cache"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def ui_prefs_path() -> Path:
+    return app_data_dir() / "ui_prefs.json"
+
+
 def presets_dir() -> Path:
     return bundle_root() / "assets" / "presets"
 

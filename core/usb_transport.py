@@ -121,6 +121,23 @@ def active_backend_name() -> str:
     return "libusb / WinUSB (pyusb)"
 
 
+_IOKIT_ERRORS = {
+    0xE0004051: "USB transaction timeout",
+    0xE000404F: "USB pipe stalled",
+    0xE00002ED: "USB device not responding / disconnected",
+    0xE00002EB: "USB transfer aborted",
+    0xE00002D8: "USB device not ready",
+}
+
+
+def _describe_iokit_rc(rc: int) -> str:
+    if rc >= 0:
+        return f"short transfer ({rc})"
+    raw = (-rc) | 0x80000000
+    name = _IOKIT_ERRORS.get(raw)
+    return f"{name} (0x{raw:08x})" if name else f"IOKit 0x{raw:08x} (rc={rc})"
+
+
 class _IOKitBackend:
     def __init__(self, lib, vid, pid):
         self._lib = lib
@@ -131,13 +148,13 @@ class _IOKitBackend:
     def write(self, data: bytes, timeout_ms: int = 5000):
         rc = self._lib.adfu_write(self._h, data, len(data), timeout_ms)
         if rc != len(data):
-            raise IOError(f"USB write failed (rc={rc}, expected={len(data)})")
+            raise IOError(f"USB write failed: {_describe_iokit_rc(rc)} (expected={len(data)} B)")
 
     def read(self, n: int, timeout_ms: int = 5000) -> bytes:
         buf = ctypes.create_string_buffer(n)
         rc = self._lib.adfu_read(self._h, buf, n, timeout_ms)
         if rc < 0:
-            raise IOError(f"USB read failed (rc={rc})")
+            raise IOError(f"USB read failed: {_describe_iokit_rc(rc)}")
         return buf.raw[:rc]
 
     def clear_stall(self):
@@ -303,6 +320,9 @@ class AdfuClient:
     def read(self, n: int, timeout_ms: int = 5000) -> bytes:
         return self._io.read(n, timeout_ms)
 
+    def clear_stall(self):
+        self._io.clear_stall()
+
     def drain(self):
         for _ in range(8):
             try:
@@ -386,6 +406,7 @@ def start_adfus(adfu: AdfuClient, on_log: Optional[Callable[[str], None]] = None
             boot_rom_active = True
     except Exception as exc:
         log(f"0xCC inquiry declined ({exc!r}); checking if ADFUS is already running in RAM...")
+        adfu.clear_stall()
         adfu.drain()
 
     if not boot_rom_active:
@@ -395,6 +416,7 @@ def start_adfus(adfu: AdfuClient, on_log: Optional[Callable[[str], None]] = None
                 log("Reusing live resident ADFUS in RAM.")
                 return
         except Exception:
+            adfu.clear_stall()
             adfu.drain()
         raise RuntimeError(
             "Колонка осталась в прошлой USB-сессии ADFU. "
@@ -410,14 +432,21 @@ def start_adfus(adfu: AdfuClient, on_log: Optional[Callable[[str], None]] = None
     last_info = ""
     for attempt in range(3):
         time.sleep(0.35)
-        adfu.drain()
+        if attempt > 0:
+            # Only clear/drain on retry - forcing a timeout drain on the happy path
+            # can desync the bulk pipe on macOS Apple Silicon USB-C controllers.
+            adfu.clear_stall()
+            adfu.drain()
         try:
             got = adfu.read_ram(ADFUS_ADDR, len(loader))
             if got == loader:
                 verified = True
                 break
-            diffs = sum(1 for a, b in zip(got, loader) if a != b)
-            last_info = f"attempt {attempt + 1}: {diffs}/{len(loader)} B differ (head={got[:8].hex()})"
+            diffs = [(i, b, a) for i, (a, b) in enumerate(zip(got, loader)) if a != b]
+            sample = ", ".join(f"+0x{i:04x}: exp {exp:02x} got {rd:02x}" for i, exp, rd in diffs[:8])
+            if len(diffs) > 8:
+                sample += f" (+{len(diffs) - 8} more)"
+            last_info = f"attempt {attempt + 1}: {len(diffs)}/{len(loader)} B differ [{sample}]"
             log(f"ADFUS post-SWITCH verify mismatch ({last_info}); retrying...")
         except Exception as exc:
             last_info = f"attempt {attempt + 1}: {exc!r}"
@@ -429,14 +458,28 @@ def start_adfus(adfu: AdfuClient, on_log: Optional[Callable[[str], None]] = None
 
 def run_hwsc(adfu: AdfuClient) -> bytes:
     hwsc = loader_path("NorHwsc.bin").read_bytes()
-    adfu.write_ram(LOADER_ADDR, hwsc)
-    if adfu.read_ram(LOADER_ADDR, len(hwsc)) != hwsc:
-        raise RuntimeError("HWSC RAM read-back mismatch.")
-    adfu.call(LOADER_ADDR)
-    st = adfu.status(36)
-    if st[16:20] != bytes(4):
-        raise RuntimeError(f"HWSC returned unexpected status header: {st.hex(' ')}")
-    return st[20:23]
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            adfu.write_ram(LOADER_ADDR, hwsc)
+            if adfu.read_ram(LOADER_ADDR, len(hwsc)) != hwsc:
+                raise RuntimeError("HWSC RAM read-back mismatch.")
+            adfu.call(LOADER_ADDR)
+            st = adfu.status(36)
+            if st[16:20] != bytes(4):
+                raise RuntimeError(f"HWSC returned unexpected status header: {st.hex(' ')}")
+            return st[20:23]
+        except IOError as exc:
+            last_exc = exc
+            if attempt == 0:
+                adfu.clear_stall()
+                time.sleep(0.2)
+                continue
+            raise IOError(
+                f"{exc} (zero bytes written to flash - reconnect USB-C / re-enter ADFU and retry)"
+            ) from exc
+    assert last_exc is not None
+    raise last_exc
 
 
 def build_xip_init_stub(logical: int, crc_end: int, final_ctl: int = MD25D80_CTL_DUAL_SPI, spiclk: int = MD25D80_SPICLK) -> bytes:

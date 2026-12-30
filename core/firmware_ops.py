@@ -9,19 +9,23 @@ import time
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from core.audio_preview import stop_preview
 from core.config_ops import (
     SpeakerConfig, can_patch_bt_name_vram_bypass, parse_speaker_config,
     patch_common_drv_bt_name, patch_config_bin,
 )
-from core.paths import backups_dir, builds_dir, presets_dir
+from core.paths import backups_dir, builds_dir, cache_dir, presets_dir
 from core.sdk_bootstrap import EXPECTED_SHA256, loader_path
 from core.usb_transport import (
     AdfuClient, FWSC_INIT, LOADER_ADDR, MD25D80_CTL_DUAL_SPI, MD25D80_JEDEC,
     MD25D80_SPICLK, USB_CHUNK, XIP_STUB, XIP_VIRT,
     build_xip_init_stub, ck2, ck4, read_xip_range, run_hwsc, start_adfus,
+)
+from core.voice_slots import (
+    SILENCE_SLOT, SOFT_GENERIC_PRESET, SOFT_GENERIC_WAV,
+    VOICE_BY_SLOT, VOICE_SLOTS, get_voice_audio, get_voice_mode,
 )
 
 MBREC_END = 0x0400
@@ -90,17 +94,20 @@ class FirmwareReport:
 
 @dataclass
 class SoundOptions:
-    poweron_preset: str = "soft_jbl"     # soft_jbl | warm_drop | silent | custom
+    poweron_preset: str = "soft_jbl"     # soft_jbl | warm_drop | silent | soft | quieter | stock | custom
     poweron_db: int = -21                # -30 .. -12 dBFS
     custom_audio: Optional[Path] = None
-    poweroff_mode: str = "silent"        # silent | soft | custom
+    poweroff_mode: str = "silent"        # silent | quieter | soft | stock | custom
     poweroff_audio: Optional[Path] = None
-    bt_conn_mode: str = "silent"         # silent | soft | custom
+    bt_conn_mode: str = "silent"         # silent | quieter | soft | stock | custom
     bt_conn_audio: Optional[Path] = None
-    batt_low_mode: str = "silent"        # silent | soft | custom
+    batt_low_mode: str = "silent"        # silent | quieter | soft | stock | custom
     batt_low_audio: Optional[Path] = None
     keep_digits: bool = False
     keep_beeps: bool = False
+    voice_modes: Dict[int, str] = field(default_factory=dict)
+    voice_audio: Dict[int, Path] = field(default_factory=dict)
+    active_theme_id: Optional[str] = None
 
 
 @dataclass
@@ -240,6 +247,28 @@ def inspect_firmware_details(path: Path) -> FirmwareReport:
     return FirmwareReport(info, cfg, files, active_slots, already_patched, bt_bypass_ok)
 
 
+def decompress_tts_slot_mp3(tts: bytes, slot: int) -> Optional[bytes]:
+    """Decompress one Actions v2 TTS_RC.LIB slot back into standard 72-byte MP3 frames."""
+    if slot < 0 or 16 + (slot + 1) * 8 > AUDIO_START or len(tts) < AUDIO_START:
+        return None
+    off, w1 = struct.unpack_from("<II", tts, 16 + slot * 8)
+    ln, tz = w1 & 0xFFFFF, w1 >> 20
+    if ln == 0 or off + ln > len(tts):
+        return None
+    blob = tts[off : off + ln]
+    split = ln - tz
+    out = bytearray(blob[:split])
+    pos = split
+    while pos < ln:
+        if pos + 6 > ln:
+            break
+        hdr4 = blob[pos : pos + 4]
+        nz, zc = blob[pos + 4], blob[pos + 5]
+        out += hdr4 + blob[pos + 6 : pos + 2 + nz] + bytes(zc)
+        pos += 2 + nz
+    return bytes(out)
+
+
 def extract_all_tts_clips(backup_path: Path, out_dir: Path) -> int:
     """Decompress all Actions v2 TTS_RC.LIB audio clips to MP3 and 16 kHz WAV (cross-platform)."""
     info = inspect_logical_image(backup_path)
@@ -255,24 +284,14 @@ def extract_all_tts_clips(backup_path: Path, out_dir: Path) -> int:
 
     count = 0
     for slot in range(0, (AUDIO_START - 16) // 8):
-        off, w1 = struct.unpack_from("<II", tts, 16 + slot * 8)
-        ln, tz = w1 & 0xFFFFF, w1 >> 20
-        if ln == 0:
+        out = decompress_tts_slot_mp3(tts, slot)
+        if not out:
             continue
-        blob = tts[off:off + ln]
-        split = ln - tz
-        out = bytearray(blob[:split])
-        pos = split
-        while pos < ln:
-            hdr4 = blob[pos:pos + 4]
-            nz, zc = blob[pos + 4], blob[pos + 5]
-            out += hdr4 + blob[pos + 6 : pos + 2 + nz] + bytes(zc)
-            pos += 2 + nz
         pid, _ = divmod(slot, 2)
         lbl = PID_LABELS.get(pid, f"id_{pid}")
         stem = f"{pid:02d}_{lbl}"
         mp3_p = mp3_dir / f"{stem}.mp3"
-        mp3_p.write_bytes(bytes(out))
+        mp3_p.write_bytes(out)
         try:
             samples = _decode_audio_to_16k_mono(mp3_p)
             _write_16k_wav(wav_dir / f"{stem}.wav", samples)
@@ -441,7 +460,7 @@ def _decode_audio_to_16k_mono(src: Path) -> List[int]:
         pass
 
     # 2. Fallback for M4A / AAC / AIFF via macOS afconvert or system ffmpeg
-    tmp = builds_dir() / "_tmp_conv.wav"
+    tmp = cache_dir() / "_tmp_conv.wav"
     try:
         if shutil.which("afconvert"):
             subprocess.run(
@@ -499,14 +518,14 @@ def render_preview_wav(preset: str, peak_db: int, custom_audio: Optional[Path] =
     if preset == "silent":
         return None
     stop_preview()
-    out = builds_dir() / "_live_preview.wav"
+    out = cache_dir() / "_live_preview.wav"
     if preset == "custom":
         if not custom_audio or not custom_audio.is_file():
             return None
         _convert_any_audio_to_16k_wav(custom_audio, out, peak_db=float(peak_db))
         return out
 
-    base_name = "soft_jbl_21db.wav" if preset == "soft_jbl" else "warm_drop_21db.wav"
+    base_name = "warm_drop_21db.wav" if preset == "warm_drop" else "soft_jbl_21db.wav"
     src = presets_dir() / base_name
     if not src.is_file():
         return None
@@ -525,15 +544,21 @@ def render_event_preview_wav(
     mode: str,
     custom_audio: Optional[Path] = None,
     peak_db: int = -21,
+    backup_path: Optional[Path] = None,
 ) -> Optional[Path]:
-    """Produce a preview WAV for Power Off / BT Connected / Battery Low (soft preset or custom file)."""
+    """Produce a preview WAV for Power Off / BT Connected / Battery Low."""
+    slot_map = {"poweroff": SLOT_POWER_OFF, "bt_conn": SLOT_BT_CONNECTED, "batt_low": SLOT_BATT_LOW}
+    if event_key in slot_map and mode in ("stock", "quieter"):
+        return render_slot_preview_wav(
+            slot_map[event_key], mode, peak_db=peak_db, custom_audio=custom_audio, backup_path=backup_path
+        )
     if mode == "silent":
         return None
     stop_preview()
     if mode == "custom":
         if not custom_audio or not custom_audio.is_file():
             return None
-        out = builds_dir() / f"_preview_{event_key}.wav"
+        out = cache_dir() / f"_preview_{event_key}.wav"
         _convert_any_audio_to_16k_wav(custom_audio, out, peak_db=float(peak_db))
         return out
     preset_map = {
@@ -550,9 +575,69 @@ def render_event_preview_wav(
         samples = struct.unpack(f"<{wf.getnframes()}h", wf.readframes(wf.getnframes()))
     gain = 10.0 ** ((float(peak_db) - (-21.0)) / 20.0)
     scaled = [max(-32768, min(32767, int(round(x * gain)))) for x in samples]
-    out = builds_dir() / f"_preview_{event_key}.wav"
+    out = cache_dir() / f"_preview_{event_key}.wav"
     _write_16k_wav(out, scaled)
     return out
+
+
+def render_slot_preview_wav(
+    slot: int,
+    mode: str,
+    peak_db: int = -21,
+    custom_audio: Optional[Path] = None,
+    backup_path: Optional[Path] = None,
+) -> Optional[Path]:
+    """Produce a preview WAV for any of the 36 audible TTS_RC.LIB slots."""
+    if mode == "silent":
+        return None
+    stop_preview()
+    if slot == SLOT_POWER_ON and mode in ("soft_jbl", "warm_drop"):
+        return render_preview_wav(mode, peak_db, custom_audio)
+    if mode == "custom":
+        if not custom_audio or not custom_audio.is_file():
+            return None
+        out = cache_dir() / f"_preview_slot_{slot}.wav"
+        _convert_any_audio_to_16k_wav(custom_audio, out, peak_db=float(peak_db))
+        return out
+    if mode == "soft":
+        ev_map = {SLOT_POWER_OFF: "poweroff", SLOT_BT_CONNECTED: "bt_conn", SLOT_BATT_LOW: "batt_low"}
+        if slot == SLOT_POWER_ON:
+            return render_preview_wav("soft_jbl", peak_db)
+        if slot in ev_map:
+            return render_event_preview_wav(ev_map[slot], "soft", peak_db=peak_db)
+        p = presets_dir() / SOFT_GENERIC_WAV
+        if not p.is_file():
+            return None
+        if peak_db == -21:
+            return p
+        with wave.open(str(p), "rb") as wf:
+            samples = struct.unpack(f"<{wf.getnframes()}h", wf.readframes(wf.getnframes()))
+        gain = 10.0 ** ((float(peak_db) - (-21.0)) / 20.0)
+        scaled = [max(-32768, min(32767, int(round(x * gain)))) for x in samples]
+        out = cache_dir() / f"_preview_slot_{slot}.wav"
+        _write_16k_wav(out, scaled)
+        return out
+    if mode in ("stock", "quieter"):
+        if not backup_path or not backup_path.is_file():
+            return None
+        info = inspect_logical_image(backup_path)
+        img = backup_path.read_bytes()
+        found = _find_lfi_file(img, info.lfi_base, TTS_NAME)
+        if not found:
+            return None
+        raw_mp3 = decompress_tts_slot_mp3(found[2], slot)
+        if not raw_mp3:
+            return None
+        tmp_mp3 = cache_dir() / f"_stock_slot_{slot}.mp3"
+        tmp_mp3.write_bytes(raw_mp3)
+        out = cache_dir() / f"_preview_slot_{slot}_{mode}.wav"
+        if mode == "quieter":
+            _convert_any_audio_to_16k_wav(tmp_mp3, out, peak_db=float(peak_db))
+        else:
+            samples = _decode_audio_to_16k_mono(tmp_mp3)
+            _write_16k_wav(out, samples)
+        return out
+    return None
 
 
 def _encode_wav_to_mp3(wav_path: Path) -> bytes:
@@ -582,7 +667,7 @@ def _encode_wav_to_mp3(wav_path: Path) -> bytes:
     lame = _find_lame()
     if not lame:
         raise RuntimeError("MP3 encoding requires bundled 'lameenc' or installed 'lame'.")
-    out_mp3 = builds_dir() / "_enc_tmp.mp3"
+    out_mp3 = cache_dir() / "_enc_tmp.mp3"
     subprocess.run(
         [str(lame), "--silent", "-m", "m", "--cbr", "-b", "16", "--resample", "16",
          "-t", "--noreplaygain", str(wav_path), str(out_mp3)],
@@ -596,11 +681,50 @@ def _encode_wav_to_mp3(wav_path: Path) -> bytes:
 def _encode_custom_event_mp3(src: Path, tag: str, peak_db: int, log: Callable[[str], None]) -> bytes:
     if not src or not src.is_file():
         raise ValueError(f"Select an audio file for custom {tag}.")
-    wav_p = builds_dir() / f"_custom_{tag}_16k.wav"
+    wav_p = cache_dir() / f"_custom_{tag}_16k.wav"
     _convert_any_audio_to_16k_wav(src, wav_p, peak_db=float(peak_db))
     mp3 = _encode_wav_to_mp3(wav_p)
     log(f"Encoded custom {tag} ({src.name} @ {peak_db} dB): {len(mp3)} B")
     return mp3
+
+
+def _encode_quieter_stock_mp3(stock_tts: bytes, slot: int, peak_db: int, log: Callable[[str], None]) -> Optional[bytes]:
+    raw_mp3 = decompress_tts_slot_mp3(stock_tts, slot)
+    if not raw_mp3:
+        return None
+    tmp_mp3 = cache_dir() / f"_stock_slot_{slot}.mp3"
+    tmp_mp3.write_bytes(raw_mp3)
+    wav_p = cache_dir() / f"_quieter_slot_{slot}_16k.wav"
+    _convert_any_audio_to_16k_wav(tmp_mp3, wav_p, peak_db=float(peak_db))
+    mp3 = _encode_wav_to_mp3(wav_p)
+    log(f"Re-encoded stock slot {slot} quieter @ {peak_db} dB ({len(mp3)} B)")
+    return mp3
+
+
+def _encode_soft_slot_mp3(slot: int, peak_db: int, log: Callable[[str], None]) -> bytes:
+    preset_map = {
+        SLOT_POWER_OFF: ("poweroff_soft.mp3", "poweroff"),
+        SLOT_BT_CONNECTED: ("bt_tap_soft.mp3", "bt_conn"),
+        SLOT_BATT_LOW: ("batt_low_soft.mp3", "batt_low"),
+    }
+    if slot == SLOT_POWER_ON:
+        return _resolve_poweron_mp3(SoundOptions(poweron_preset="soft_jbl", poweron_db=peak_db), log) or b""
+    if slot in preset_map:
+        preset_mp3, tag = preset_map[slot]
+        if peak_db == -21 or not _has_mp3_encoder():
+            b = (presets_dir() / preset_mp3).read_bytes()
+            _check_mp3_frames(b, preset_mp3)
+            return b
+        wav_p = render_event_preview_wav(tag, "soft", peak_db=peak_db)
+        assert wav_p is not None
+        return _encode_wav_to_mp3(wav_p)
+    if peak_db == -21 or not _has_mp3_encoder():
+        b = (presets_dir() / SOFT_GENERIC_PRESET).read_bytes()
+        _check_mp3_frames(b, SOFT_GENERIC_PRESET)
+        return b
+    wav_p = render_slot_preview_wav(slot, "soft", peak_db=peak_db)
+    assert wav_p is not None
+    return _encode_wav_to_mp3(wav_p)
 
 
 def _resolve_poweron_mp3(opts: SoundOptions, log: Callable[[str], None]) -> Optional[bytes]:
@@ -657,51 +781,97 @@ def build_patched_image(
         raise RuntimeError("Silent reference slot (ID 48) missing or too short.")
     _check_mp3_frames(silence_mp3, "stock_silence")
 
-    # Resolve per-event audio blobs
-    event_blobs = {}
-    pwr_on = _resolve_poweron_mp3(sound, log)
-    if pwr_on is not None:
-        event_blobs[SLOT_POWER_ON] = pwr_on
-        if sound.poweron_preset == "custom" and sound.custom_audio:
-            summary.append(f"Power On: {sound.custom_audio.name} ({sound.poweron_db} dB)")
-        else:
-            summary.append(f"Power On: {sound.poweron_preset} ({sound.poweron_db} dB)")
-    else:
-        summary.append("Power On: silent")
+    # Resolve all 36 audible slots cleanly (SILENCE_SLOT=97 always stays silence donor)
+    event_blobs: Dict[int, bytes] = {}
+    keep_slots: set = set()
+    custom_cache: Dict[Tuple[str, int], bytes] = {}
+    soft_generic_blob: Optional[bytes] = None
+    quieter_count = 0
+    custom_extra_count = 0
+    soft_extra_count = 0
+    stock_extra_count = 0
 
-    event_specs = [
-        (SLOT_POWER_OFF, sound.poweroff_mode, sound.poweroff_audio, "poweroff_soft.mp3", "Power Off", "gentle descend", "poweroff"),
-        (SLOT_BT_CONNECTED, sound.bt_conn_mode, sound.bt_conn_audio, "bt_tap_soft.mp3", "BT Connected", "soft tap", "bt_conn"),
-        (SLOT_BATT_LOW, sound.batt_low_mode, sound.batt_low_audio, "batt_low_soft.mp3", "Battery Low", "gentle double-pulse", "batt_low"),
-    ]
-    for slot, mode, custom_p, preset_mp3, label, soft_desc, tag in event_specs:
+    for spec in VOICE_SLOTS:
+        slot = spec.slot
+        mode = get_voice_mode(sound, slot)
+        if mode == "silent":
+            continue
+        if mode == "stock":
+            keep_slots.add(slot)
+            if slot not in (SLOT_POWER_ON, SLOT_POWER_OFF, SLOT_BT_CONNECTED, SLOT_BATT_LOW):
+                stock_extra_count += 1
+            continue
+        if mode == "quieter":
+            b = _encode_quieter_stock_mp3(stock_tts, slot, sound.poweron_db, log)
+            if b:
+                event_blobs[slot] = b
+                quieter_count += 1
+            continue
+        if slot == SLOT_POWER_ON and mode in ("soft_jbl", "warm_drop", "soft"):
+            tmp_opts = SoundOptions(
+                poweron_preset="soft_jbl" if mode == "soft" else mode,
+                poweron_db=sound.poweron_db,
+            )
+            b = _resolve_poweron_mp3(tmp_opts, log)
+            if b:
+                event_blobs[slot] = b
+            continue
         if mode == "soft":
-            if sound.poweron_db == -21 or not _has_mp3_encoder():
-                b = (presets_dir() / preset_mp3).read_bytes()
-                _check_mp3_frames(b, preset_mp3)
-                event_blobs[slot] = b
-                summary.append(f"{label}: {soft_desc} (-21 dB)")
+            if slot in (SLOT_POWER_OFF, SLOT_BT_CONNECTED, SLOT_BATT_LOW):
+                event_blobs[slot] = _encode_soft_slot_mp3(slot, sound.poweron_db, log)
             else:
-                wav_p = render_event_preview_wav(tag, "soft", peak_db=sound.poweron_db)
-                assert wav_p is not None
-                b = _encode_wav_to_mp3(wav_p)
-                event_blobs[slot] = b
-                log(f"Encoded soft {tag} @ {sound.poweron_db} dB ({len(b)} B)")
-                summary.append(f"{label}: {soft_desc} ({sound.poweron_db} dB)")
-        elif mode == "custom":
-            b = _encode_custom_event_mp3(custom_p, tag, sound.poweron_db, log)  # type: ignore[arg-type]
-            event_blobs[slot] = b
-            summary.append(f"{label}: {custom_p.name if custom_p else 'custom'} ({sound.poweron_db} dB)")
+                if soft_generic_blob is None:
+                    soft_generic_blob = _encode_soft_slot_mp3(slot, sound.poweron_db, log)
+                event_blobs[slot] = soft_generic_blob
+                soft_extra_count += 1
+            continue
+        if mode == "custom":
+            aud = get_voice_audio(sound, slot)
+            if not aud or not Path(aud).is_file():
+                raise ValueError(f"Select an audio file for custom {spec.log_label}.")
+            key = (str(Path(aud).resolve()), sound.poweron_db)
+            if key not in custom_cache:
+                custom_cache[key] = _encode_custom_event_mp3(Path(aud), spec.key, sound.poweron_db, log)
+            event_blobs[slot] = custom_cache[key]
+            if slot not in (SLOT_POWER_ON, SLOT_POWER_OFF, SLOT_BT_CONNECTED, SLOT_BATT_LOW):
+                custom_extra_count += 1
 
-    keep_slots = set()
-    if sound.keep_beeps:
-        keep_slots |= SLOTS_PURE_BEEPS
-        summary.append("System beeps: kept")
-    if sound.keep_digits:
-        keep_slots |= SLOTS_DIGITS
-        summary.append("Version digits 0-9: kept")
+    # Concise human-readable build summary
+    pwr_mode = get_voice_mode(sound, SLOT_POWER_ON)
+    if pwr_mode == "custom" and sound.custom_audio:
+        summary.append(f"Power On: {sound.custom_audio.name} ({sound.poweron_db} dB)")
+    elif pwr_mode == "quieter":
+        summary.append(f"Power On: stock quieter ({sound.poweron_db} dB)")
+    elif pwr_mode == "stock":
+        summary.append("Power On: stock")
+    elif pwr_mode == "silent":
+        summary.append("Power On: silent")
+    else:
+        summary.append(f"Power On: {pwr_mode} ({sound.poweron_db} dB)")
 
-    # Rebuild TTS_RC.LIB at exact stock size
+    for slot, lbl in ((SLOT_POWER_OFF, "Power Off"), (SLOT_BT_CONNECTED, "BT Connected"), (SLOT_BATT_LOW, "Battery Low")):
+        m = get_voice_mode(sound, slot)
+        if m != "silent":
+            aud = get_voice_audio(sound, slot)
+            if m == "custom" and aud:
+                summary.append(f"{lbl}: {Path(aud).name} ({sound.poweron_db} dB)")
+            elif m == "quieter":
+                summary.append(f"{lbl}: stock quieter ({sound.poweron_db} dB)")
+            elif m == "stock":
+                summary.append(f"{lbl}: stock")
+            else:
+                summary.append(f"{lbl}: soft ({sound.poweron_db} dB)")
+
+    if quieter_count:
+        summary.append(f"Quieter stock prompts: {quieter_count} slots ({sound.poweron_db} dB)")
+    if custom_extra_count:
+        summary.append(f"Voice theme / custom slots: +{custom_extra_count} slots ({sound.poweron_db} dB)")
+    if soft_extra_count:
+        summary.append(f"Soft tap slots: +{soft_extra_count} slots ({sound.poweron_db} dB)")
+    if stock_extra_count:
+        summary.append(f"Stock kept slots: +{stock_extra_count} slots")
+
+    # Rebuild TTS_RC.LIB at exact stock size (deduplicating identical blobs)
     active = []
     for slot in range(0, (AUDIO_START - 16) // 8):
         off, w1 = struct.unpack_from("<II", stock_tts, 16 + slot * 8)
@@ -713,12 +883,19 @@ def build_patched_image(
     audio = bytearray()
     sil_off = AUDIO_START
     audio += silence_mp3
+    blob_offsets: Dict[bytes, int] = {}
 
     for slot, orig_off, orig_ln, orig_tz in active:
-        if slot in event_blobs:
+        if slot == SILENCE_SLOT:
+            struct.pack_into("<II", table, slot * 8, sil_off, len(silence_mp3))
+        elif slot in event_blobs:
             blob = event_blobs[slot]
-            cur = AUDIO_START + len(audio)
-            audio += blob
+            if blob in blob_offsets:
+                cur = blob_offsets[blob]
+            else:
+                cur = AUDIO_START + len(audio)
+                audio += blob
+                blob_offsets[blob] = cur
             struct.pack_into("<II", table, slot * 8, cur, len(blob))
         elif slot in keep_slots:
             cur = AUDIO_START + len(audio)
@@ -729,7 +906,10 @@ def build_patched_image(
 
     body = stock_tts[:16] + bytes(table) + bytes(audio)
     if len(body) > len(stock_tts):
-        raise ValueError(f"Rebuilt TTS_RC.LIB ({len(body)} B) exceeds stock size ({len(stock_tts)} B).")
+        raise ValueError(
+            f"Rebuilt TTS_RC.LIB ({len(body):,} B) exceeds factory limit ({len(stock_tts):,} B). "
+            "Silence or shorten a few custom clips."
+        )
     new_tts = body + bytes(len(stock_tts) - len(body))
 
     # Optional in-place CONFIG.BIN patch (+ verified COMMON.DRV VRAM-bypass when BT name changed)

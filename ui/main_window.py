@@ -10,21 +10,26 @@ from typing import Callable, List, Optional
 from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-    QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QMainWindow,
     QPlainTextEdit, QPushButton, QScrollArea, QTableWidget,
     QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from assets.icons import render_icon, render_pixmap
 from core.audio_preview import play_wav, stop_preview
-from core.config_ops import SpeakerConfig
+from core.config_ops import (
+    EQ_FILTER_HIGHSHELF, EQ_FILTER_LOWSHELF, EQ_GAIN_MAX_TENTHS, EQ_GAIN_MIN_TENTHS,
+    EQ_GAIN_RECOMMENDED_MAX_TENTHS, EQ_GAIN_STEP_TENTHS, EQ_GROUP_DEEP_BASS,
+    EQ_GROUP_NORMAL, SpeakerConfig, VOL_CEILING_CHOICES, apply_eq_preset, count_eq_changes,
+    detect_eq_preset,
+)
 from core.firmware_ops import (
     BackupInfo, DryRunResult, FirmwareReport, FlashResult, SoundOptions,
     build_patched_image, dry_run_flash, dump_stock_backup,
     extract_all_tts_clips, find_existing_backup, flash_and_verify,
     inspect_firmware_details, inspect_logical_image, render_event_preview_wav,
-    render_preview_wav,
+    render_preview_wav, render_slot_preview_wav,
 )
 from core.paths import app_data_dir, bundle_root, presets_dir
 from core.profiles import (
@@ -32,18 +37,32 @@ from core.profiles import (
     load_profile_dict, save_last_state, save_profile,
 )
 from core.sdk_bootstrap import download_and_verify_loaders, loaders_ready
+from core.ui_prefs import UiPrefs, load_ui_prefs, save_ui_prefs
 from core.updater import (
     APP_VERSION, ApplyResult, UpdateInfo, apply_downloaded_update,
     download_and_verify_update, fetch_latest_update, format_release_notes_html,
 )
 from core.usb_transport import AdfuClient, probe_usb_state
+from core.voice_slots import (
+    SLOTS_EQ_NAMES, SLOTS_TWS, VOICE_BY_SLOT, VOICE_GROUPS, VOICE_LABELS, VOICE_SLOTS,
+    get_voice_audio, get_voice_mode, is_battery_pct_quieter, set_battery_pct_quieter,
+    set_digit_beep_flags, set_tws_and_eq_mode, set_voice_audio, set_voice_mode,
+)
+from core.voice_themes import (
+    VoiceTheme, apply_voice_theme, delete_user_theme, detach_voice_theme,
+    detect_active_theme_id, import_voice_theme_zip, list_voice_themes,
+)
 from ui.i18n import STRINGS
 from ui.theme import QSS
 from ui.widgets import (
-    AnimatedProgress, AudioDropZone, EventModeRow, MiniDot, ObsidianComboBox,
-    PassportTile, PurpleFlowCard, RaycastSoundRow, SidebarNavRow, SliderRow,
+    AnimatedProgress, AudioDropZone, EqCurvePreview, EventModeRow, InWindowModalHost, MiniDot,
+    ObsidianComboBox, ObsidianInputSheet, ObsidianStatusSheet, OnboardingSheet, PassportTile, PurpleFlowCard,
+    RaycastSoundRow, SegmentedChipBar, SidebarNavRow, SliderRow,
     SmoothStackedWidget, ToggleRow, UpdateHintPopover, VersionBadge,
+    VoiceSlotRow, WinterOverlayWidget,
 )
+
+SUPPORT_URL = "https://github.com/mikemaz-dev/MiMute"
 
 # Page indices
 PAGE_HOME = 0
@@ -125,8 +144,11 @@ class UpdateDownloadWorker(QThread):
             self.failed.emit(str(exc))
 
 
-class UpdateDialog(QDialog):
-    """Obsidian monochrome modal with in-app SHA-256 verified OTA downloader & installer."""
+class UpdateSheet(QFrame):
+    """Monolithic in-window obsidian modal with SHA-256 verified OTA downloader & installer."""
+
+    finished = Signal(bool)       # True if app should quit for auto-relaunch
+    busy_changed = Signal(bool)   # True while download is running (locks scrim dismiss)
 
     def __init__(self, info: UpdateInfo, t_fn: Callable, lang: str = "ru", parent=None):
         super().__init__(parent)
@@ -137,11 +159,12 @@ class UpdateDialog(QDialog):
         self.should_quit = False
         self._can_auto = info.install_mode in ("mac_app", "win_exe") and bool(info.asset_url)
 
-        self.setWindowTitle(t_fn("upd_title"))
-        self.setModal(True)
-        self.setMinimumWidth(530)
-        self.setMaximumWidth(600)
-        self.setStyleSheet(QSS + "QDialog { background-color: #0E0E13; color: #FAFAFA; }")
+        self.setObjectName("UpdateModalSheet")
+        self.setFixedWidth(568)
+        self.setStyleSheet(
+            QSS
+            + "QFrame#UpdateModalSheet { background-color: #0E0E15; border: 1px solid #2A2A3B; border-radius: 18px; color: #FAFAFA; }"
+        )
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 22, 24, 20)
@@ -192,15 +215,16 @@ class UpdateDialog(QDialog):
         lay.addWidget(notes_hdr)
 
         notes_card = QFrame()
+        notes_card.setObjectName("UpdNotesCard")
         notes_card.setStyleSheet(
-            "QFrame { background-color: #111117; border: 1px solid #1F1F29; border-radius: 11px; }"
+            "QFrame#UpdNotesCard { background-color: #111119; border: 1px solid #1F1F2C; border-radius: 11px; }"
         )
         ncl = QVBoxLayout(notes_card)
         ncl.setContentsMargins(14, 12, 10, 12)
         notes = QTextBrowser()
         notes.setOpenExternalLinks(True)
         notes.setFrameShape(QFrame.Shape.NoFrame)
-        notes.setFixedHeight(235)
+        notes.setFixedHeight(225)
         notes.setStyleSheet(
             "QTextBrowser { background: transparent; border: none; color: #D4D4D8; "
             "selection-background-color: #A855F7; selection-color: #FFFFFF; }"
@@ -243,18 +267,24 @@ class UpdateDialog(QDialog):
         btns.addWidget(self._btn_action)
         lay.addLayout(btns)
 
+    def stop_animations(self):
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
+            self._worker.wait(1200)
+
     def _on_cancel_or_later(self):
         if self._worker is not None and self._worker.isRunning():
             self._worker.cancel()
             self._btn_later.setEnabled(False)
             return
-        self.reject()
+        self.finished.emit(False)
 
     def _on_start_update(self):
         if not self._info.asset_url:
             QDesktopServices.openUrl(QUrl(self._info.release_url))
-            self.accept()
+            self.finished.emit(False)
             return
+        self.busy_changed.emit(True)
         self._prog.setVisible(True)
         self._prog.setProgress(2, "…")
         self._status.setVisible(False)
@@ -270,12 +300,13 @@ class UpdateDialog(QDialog):
         w.start()
 
     def _on_update_done(self, res: ApplyResult):
+        self.busy_changed.emit(False)
         if res.should_quit:
             self._status.setStyleSheet("font-size: 12px; color: #34D399; font-weight: 500;")
             self._status.setText(self._t("upd_status_installing"))
             self._status.setVisible(True)
             self.should_quit = True
-            QTimer.singleShot(350, self.accept)
+            QTimer.singleShot(350, lambda: self.finished.emit(True))
         else:
             self._status.setStyleSheet("font-size: 12px; color: #34D399;")
             self._status.setText(self._t("upd_status_opened", msg=res.message))
@@ -285,6 +316,7 @@ class UpdateDialog(QDialog):
             self._btn_action.setEnabled(True)
 
     def _on_update_fail(self, err: str):
+        self.busy_changed.emit(False)
         self._btn_later.setText(self._t("upd_btn_later"))
         self._btn_later.setEnabled(True)
         self._btn_action.setEnabled(True)
@@ -298,17 +330,12 @@ class UpdateDialog(QDialog):
         self._status.setVisible(True)
         self._btn_action.setText(self._t("upd_btn_retry"))
 
-    def closeEvent(self, event):
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(1500)
-        super().closeEvent(event)
-
 
 class MiMuteWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.lang = "ru"
+        self.ui_prefs: UiPrefs = load_ui_prefs()
+        self.lang = self.ui_prefs.lang
         self.worker: Optional[TaskWorker] = None
         self.sdk_ok = loaders_ready()
         self.backup_info: Optional[BackupInfo] = find_existing_backup()
@@ -324,6 +351,11 @@ class MiMuteWindow(QMainWindow):
         self._saved_state_dict: Optional[dict] = load_last_state_dict()
         self._active_profile_name: Optional[str] = None
         self._available_update: Optional[UpdateInfo] = None
+        self._voice_themes: List[VoiceTheme] = []
+        self._slot_rows: dict = {}
+        self._slot_group_headers: dict = {}
+        self._active_eq_group: str = EQ_GROUP_NORMAL
+        self._eq_band_sliders: dict = {}
         if self._saved_state_dict:
             self.sound_opts, _ = apply_state_dict(self._saved_state_dict, None)
 
@@ -340,6 +372,17 @@ class MiMuteWindow(QMainWindow):
         self._build_native_menubar()
         self._bind_shortcuts()
 
+        # Subtle click-through New Year garland + snow overlay (auto Dec 20 - Jan 14, 1-click toggle)
+        cw = self.centralWidget()
+        self.winter_overlay = WinterOverlayWidget(cw)
+        self.winter_overlay.setGeometry(cw.rect())
+        self.winter_overlay.setFestiveEnabled(self.ui_prefs.effective_winter_fx())
+
+        # Monolithic in-window modal backdrop host (all onboarding/update/status/about sheets live here)
+        self.modal_host = InWindowModalHost(cw)
+        self.modal_host.setGeometry(cw.rect())
+
+        self._refresh_themes_combo()
         self._restore_sound_widgets()
         self._refresh_profiles_combo()
 
@@ -360,6 +403,23 @@ class MiMuteWindow(QMainWindow):
         self._ver_hover_timer.setSingleShot(True)
         self._ver_hover_timer.timeout.connect(self._show_ver_popover)
         QTimer.singleShot(1400, lambda: self._check_updates(silent=True))
+        if not self.ui_prefs.onboarding_done and os.environ.get("MIMUTE_SKIP_ONBOARDING") != "1":
+            QTimer.singleShot(260, self._show_onboarding)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        cw = self.centralWidget()
+        if cw is not None:
+            if hasattr(self, "winter_overlay"):
+                self.winter_overlay.setGeometry(cw.rect())
+                if self.winter_overlay.isVisible():
+                    self.winter_overlay.raise_()
+            if hasattr(self, "modal_host"):
+                self.modal_host.setGeometry(cw.rect())
+                if self.modal_host.isVisible():
+                    self.modal_host.raise_()
+        if hasattr(self, "ver_popover") and self.ver_popover.isVisible():
+            self.ver_popover.reposition(self.ver_badge)
 
     def t(self, key: str, **kw) -> str:
         s = STRINGS[self.lang][key]
@@ -435,28 +495,49 @@ class MiMuteWindow(QMainWindow):
 
         sb.addStretch(1)
 
+        # Subtle monochrome Star on GitHub pill
+        self.btn_support = QPushButton()
+        self.btn_support.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_support.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_support.setIcon(render_icon("star", "#F5D08A", 14))
+        self.btn_support.setStyleSheet(
+            "QPushButton { background: #131319; color: #D4D4D8; border: 1px solid #22222C; "
+            "border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 500; text-align: left; }"
+            "QPushButton:hover { background: #181822; color: #F5D08A; border-color: rgba(245, 208, 138, 0.36); }"
+        )
+        self.btn_support.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))
+        sb.addWidget(self.btn_support)
+        sb.addSpacing(4)
+
         util_row = QHBoxLayout()
-        util_row.setSpacing(4)
+        util_row.setSpacing(5)
         self.btn_open_data = QPushButton()
         self.btn_open_data.setObjectName("GhostBtn")
+        self.btn_open_data.setFixedHeight(28)
         self.btn_open_data.setIcon(render_icon("folder", "#71717A", 14))
         self.btn_open_data.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_open_data.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_open_data.clicked.connect(self._open_data_folder)
 
-        self.btn_lang = QPushButton("RU")
-        self.btn_lang.setObjectName("GhostBtn")
-        self.btn_lang.setFixedWidth(38)
+        self.btn_winter = QPushButton()
+        self.btn_winter.setFixedSize(28, 28)
+        self.btn_winter.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_winter.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_winter.clicked.connect(self._toggle_winter_fx)
+
+        self.btn_lang = QPushButton(self.lang.upper())
+        self.btn_lang.setFixedSize(36, 28)
         self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_lang.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_lang.setStyleSheet(
             "QPushButton { background: #16161C; color: #A1A1AA; border: 1px solid #24242E; "
-            "border-radius: 6px; padding: 4px 0; font-size: 11px; font-weight: 600; text-align: center; }"
+            "border-radius: 6px; padding: 0; font-size: 11px; font-weight: 600; text-align: center; }"
             "QPushButton:hover { color: #FAFAFA; border-color: #343442; }"
         )
         self.btn_lang.clicked.connect(self._toggle_lang)
-        util_row.addWidget(self.btn_open_data, 1)
-        util_row.addWidget(self.btn_lang)
+        util_row.addWidget(self.btn_open_data, 1, Qt.AlignmentFlag.AlignVCenter)
+        util_row.addWidget(self.btn_winter, 0, Qt.AlignmentFlag.AlignVCenter)
+        util_row.addWidget(self.btn_lang, 0, Qt.AlignmentFlag.AlignVCenter)
         sb.addLayout(util_row)
 
         sb.addSpacing(6)
@@ -576,6 +657,7 @@ class MiMuteWindow(QMainWindow):
         sc.setWidgetResizable(True)
         sc.setFrameShape(QFrame.Shape.NoFrame)
         sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sc.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         host = QWidget()
         host.setObjectName("ScrollHost")
         host.setStyleSheet("QWidget#ScrollHost { background: transparent; }")
@@ -589,12 +671,12 @@ class MiMuteWindow(QMainWindow):
         sc.setWidget(host)
         return sc
 
-    # ── Page 0: Overview (PurpleFlow "Что делаем?") ──────────────────────
+    # ── Page 0: Overview (static single-screen dashboard, zero scrolling) ──
     def _build_page_home(self) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(0, 38, 0, 28)
-        lay.setSpacing(18)
+        lay.setContentsMargins(0, 22, 0, 14)
+        lay.setSpacing(12)
 
         self.home_hero = QLabel()
         self.home_hero.setObjectName("HeroTitle")
@@ -605,10 +687,10 @@ class MiMuteWindow(QMainWindow):
         self.home_sub.setWordWrap(True)
         lay.addWidget(self.home_hero)
         lay.addWidget(self.home_sub)
-        lay.addSpacing(6)
+        lay.addSpacing(2)
 
         cards = QHBoxLayout()
-        cards.setSpacing(14)
+        cards.setSpacing(12)
         self.card_backup = PurpleFlowCard("shield")
         self.card_sound = PurpleFlowCard("music")
         self.card_settings = PurpleFlowCard("sliders")
@@ -624,8 +706,8 @@ class MiMuteWindow(QMainWindow):
         self.home_bar = QFrame()
         self.home_bar.setObjectName("SurfaceCard")
         hb = QVBoxLayout(self.home_bar)
-        hb.setContentsMargins(16, 14, 16, 14)
-        hb.setSpacing(10)
+        hb.setContentsMargins(15, 11, 15, 11)
+        hb.setSpacing(8)
 
         hrow = QHBoxLayout()
         hrow.setSpacing(12)
@@ -673,7 +755,7 @@ class MiMuteWindow(QMainWindow):
         hb.addWidget(self.sdk_progress)
         lay.addWidget(self.home_bar)
 
-        lay.addSpacing(6)
+        lay.addSpacing(2)
         self.home_status_hdr = QLabel()
         self.home_status_hdr.setObjectName("SectionLabel")
         lay.addWidget(self.home_status_hdr)
@@ -692,7 +774,7 @@ class MiMuteWindow(QMainWindow):
         f = QFrame()
         f.setStyleSheet("QFrame { background: transparent; border-bottom: 1px solid #16161C; }")
         hl = QHBoxLayout(f)
-        hl.setContentsMargins(4, 9, 4, 9)
+        hl.setContentsMargins(4, 6, 4, 6)
         hl.setSpacing(10)
         ic = QLabel()
         ic.setFixedSize(26, 26)
@@ -900,6 +982,52 @@ class MiMuteWindow(QMainWindow):
         self.drop_zone.setVisible(False)
         lay.addWidget(self.drop_zone)
 
+        # Voice & Sound Themes card (8 built-in themes + safe ZIP import)
+        lay.addSpacing(4)
+        self.s3_sec_themes = QLabel(); self.s3_sec_themes.setObjectName("SectionLabel")
+        lay.addWidget(self.s3_sec_themes)
+
+        th_card = QFrame(); th_card.setObjectName("SurfaceCard")
+        thl = QVBoxLayout(th_card); thl.setContentsMargins(16, 12, 16, 12); thl.setSpacing(8)
+        th_top = QHBoxLayout(); th_top.setSpacing(8)
+        th_ico = QLabel(); th_ico.setPixmap(render_pixmap("sparkles", "#C084FC", 15))
+        self.theme_combo = ObsidianComboBox()
+        self.theme_combo.setMinimumWidth(220)
+        self.theme_combo.currentIndexChanged.connect(self._on_theme_combo_changed)
+
+        self.btn_theme_apply = QPushButton(); self.btn_theme_apply.setObjectName("SecondaryBtn")
+        self.btn_theme_apply.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_theme_apply.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_theme_apply.clicked.connect(self._on_apply_theme)
+
+        self.btn_theme_import = QPushButton(); self.btn_theme_import.setObjectName("GhostBtn")
+        self.btn_theme_import.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_theme_import.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_theme_import.clicked.connect(self._on_import_theme_zip)
+
+        self.btn_theme_del = QPushButton(); self.btn_theme_del.setObjectName("GhostBtn")
+        self.btn_theme_del.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_theme_del.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_theme_del.clicked.connect(self._on_delete_theme)
+
+        th_top.addWidget(th_ico)
+        th_top.addWidget(self.theme_combo, 1)
+        th_top.addWidget(self.btn_theme_apply)
+        th_top.addWidget(self.btn_theme_import)
+        th_top.addWidget(self.btn_theme_del)
+
+        self.theme_desc_lbl = QLabel()
+        self.theme_desc_lbl.setWordWrap(True)
+        self.theme_desc_lbl.setStyleSheet("font-size: 11.5px; color: #A1A1AA;")
+        self.theme_status_lbl = QLabel("")
+        self.theme_status_lbl.setWordWrap(True)
+        self.theme_status_lbl.setStyleSheet("font-size: 11.5px; color: #34D399;")
+        self.theme_status_lbl.setVisible(False)
+        thl.addLayout(th_top)
+        thl.addWidget(self.theme_desc_lbl)
+        thl.addWidget(self.theme_status_lbl)
+        lay.addWidget(th_card)
+
         # Per-Event Matrix card
         lay.addSpacing(4)
         self.s3_sec_events = QLabel(); self.s3_sec_events.setObjectName("SectionLabel")
@@ -926,18 +1054,68 @@ class MiMuteWindow(QMainWindow):
         self.ev_batt.file_dropped.connect(lambda p: self._on_event_custom_audio("batt_low", p))
         self.ev_batt.preview_requested.connect(lambda: self._on_preview_event("batt_low"))
 
+        self.toggle_quieter_batt = ToggleRow("", checked=False)
+        self.toggle_quieter_batt.toggled.connect(self._on_quieter_batt_toggle)
+        self.toggle_quieter_tws = ToggleRow("", checked=False)
+        self.toggle_quieter_tws.toggled.connect(self._on_quieter_tws_toggle)
         self.toggle_digits = ToggleRow("", checked=False)
-        self.toggle_digits.toggled.connect(self._on_sound_toggle)
+        self.toggle_digits.toggled.connect(self._on_digits_toggle)
         self.toggle_beeps = ToggleRow("", checked=False)
-        self.toggle_beeps.toggled.connect(self._on_sound_toggle)
+        self.toggle_beeps.toggled.connect(self._on_beeps_toggle)
 
         el.addWidget(self.ev_pwroff)
         el.addWidget(self.ev_bt)
         el.addWidget(self.ev_batt)
         el.addSpacing(6)
+        el.addWidget(self.toggle_quieter_batt)
+        el.addWidget(self.toggle_quieter_tws)
         el.addWidget(self.toggle_digits)
         el.addWidget(self.toggle_beeps)
         lay.addWidget(ev_card)
+
+        # Collapsible 36-Slot Advanced Editor
+        self.btn_slots_toggle = QPushButton()
+        self.btn_slots_toggle.setObjectName("SecondaryBtn")
+        self.btn_slots_toggle.setIcon(render_icon("chevron_right", "#A1A1AA", 13))
+        self.btn_slots_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_slots_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_slots_toggle.setStyleSheet(
+            "QPushButton { background: #101015; color: #D4D4D8; border: 1px solid #1E1E26; "
+            "border-radius: 10px; padding: 9px 14px; font-size: 12.5px; font-weight: 500; text-align: left; }"
+            "QPushButton:hover { background: #14141C; border-color: #2E2E3A; color: #FAFAFA; }"
+        )
+        self.btn_slots_toggle.clicked.connect(self._toggle_slots_drawer)
+        lay.addWidget(self.btn_slots_toggle)
+
+        self.slots_drawer = QFrame()
+        self.slots_drawer.setObjectName("SurfaceCard")
+        self.slots_drawer.setVisible(False)
+        sdl = QVBoxLayout(self.slots_drawer)
+        sdl.setContentsMargins(14, 12, 14, 14)
+        sdl.setSpacing(6)
+        self.s3_slots_hint = QLabel()
+        self.s3_slots_hint.setWordWrap(True)
+        self.s3_slots_hint.setStyleSheet("font-size: 11.5px; color: #71717A; padding-bottom: 4px;")
+        sdl.addWidget(self.s3_slots_hint)
+
+        by_group = {}
+        for spec in VOICE_SLOTS:
+            by_group.setdefault(spec.group, []).append(spec)
+        for gid, _ru, _en in VOICE_GROUPS:
+            gh = QLabel()
+            gh.setObjectName("SectionLabel")
+            gh.setStyleSheet("margin-top: 8px; margin-bottom: 2px;")
+            sdl.addWidget(gh)
+            self._slot_group_headers[gid] = gh
+            for spec in by_group.get(gid, []):
+                row = VoiceSlotRow(spec.slot, spec.pid)
+                row.mode_changed.connect(self._on_slot_mode_changed)
+                row.custom_pick_requested.connect(self._pick_slot_audio)
+                row.file_dropped.connect(self._on_slot_custom_audio)
+                row.preview_requested.connect(self._on_preview_slot)
+                sdl.addWidget(row)
+                self._slot_rows[spec.slot] = row
+        lay.addWidget(self.slots_drawer)
 
         self.s3_audio_err = QLabel("")
         self.s3_audio_err.setWordWrap(True)
@@ -1073,6 +1251,89 @@ class MiMuteWindow(QMainWindow):
         vll.addWidget(self.sl_maxvol)
         vll.addWidget(self.sl_minvol)
         bl.addWidget(vl_card)
+
+        # Card 4: Max Volume Ceiling Limiter (DAE_DRC_VOL_GRADE)
+        self.lim_card = QFrame(); self.lim_card.setObjectName("SurfaceCard")
+        lml = QVBoxLayout(self.lim_card); lml.setContentsMargins(18, 16, 18, 16); lml.setSpacing(10)
+        lh = QHBoxLayout(); lh.setSpacing(8)
+        l_ico = QLabel(); l_ico.setPixmap(render_pixmap("shield", "#F5D08A", 16))
+        self.cfg_lim_hdr = QLabel(); self.cfg_lim_hdr.setObjectName("CardTitle")
+        lh.addWidget(l_ico); lh.addWidget(self.cfg_lim_hdr, 1)
+        self.cfg_lim_desc = QLabel(); self.cfg_lim_desc.setObjectName("CardBody"); self.cfg_lim_desc.setWordWrap(True)
+        self.lim_chips = SegmentedChipBar([(p, f"{p}%") for p in VOL_CEILING_CHOICES])
+        self.lim_chips.changed.connect(self._on_vol_ceiling_changed)
+        lml.addLayout(lh); lml.addWidget(self.cfg_lim_desc); lml.addWidget(self.lim_chips)
+        bl.addWidget(self.lim_card)
+
+        # Card 5: Parametric DSP Equalizer (Normal 305..318 & Deep Bass 605..618)
+        self.eq_card = QFrame(); self.eq_card.setObjectName("SurfaceCard")
+        eql = QVBoxLayout(self.eq_card); eql.setContentsMargins(18, 16, 18, 16); eql.setSpacing(11)
+        eh = QHBoxLayout(); eh.setSpacing(8)
+        e_ico = QLabel(); e_ico.setPixmap(render_pixmap("equalizer", "#C084FC", 16))
+        self.cfg_eq_hdr = QLabel(); self.cfg_eq_hdr.setObjectName("CardTitle")
+        self.btn_eq_reset_bank = QPushButton(); self.btn_eq_reset_bank.setObjectName("GhostBtn")
+        self.btn_eq_reset_bank.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_eq_reset_bank.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_eq_reset_bank.clicked.connect(self._on_eq_reset_bank)
+        eh.addWidget(e_ico); eh.addWidget(self.cfg_eq_hdr, 1); eh.addWidget(self.btn_eq_reset_bank)
+        self.cfg_eq_desc = QLabel(); self.cfg_eq_desc.setObjectName("CardBody"); self.cfg_eq_desc.setWordWrap(True)
+
+        self.cfg_eq_unavail = QLabel()
+        self.cfg_eq_unavail.setStyleSheet("color: #71717A; font-size: 12px;")
+        self.cfg_eq_unavail.setVisible(False)
+
+        self.eq_inner = QWidget()
+        eil = QVBoxLayout(self.eq_inner); eil.setContentsMargins(0, 0, 0, 0); eil.setSpacing(10)
+        eq_bar = QHBoxLayout(); eq_bar.setSpacing(8)
+        self.eq_bank_chips = SegmentedChipBar([
+            (EQ_GROUP_NORMAL, "Normal"),
+            (EQ_GROUP_DEEP_BASS, "Deep Bass"),
+        ])
+        self.eq_bank_chips.changed.connect(self._on_eq_bank_changed)
+        eq_bar.addWidget(self.eq_bank_chips)
+        eq_bar.addStretch(1)
+
+        self.eq_preset_btns = {}
+        for pkey in ("stock", "deeper_bass", "warm", "clear_vocals"):
+            b = QPushButton()
+            b.setObjectName("EqPresetBtn")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setProperty("active", False)
+            b.clicked.connect(lambda _=False, k=pkey: self._on_apply_eq_preset(k))
+            eq_bar.addWidget(b)
+            self.eq_preset_btns[pkey] = b
+
+        self.eq_custom_pill = QLabel()
+        self.eq_custom_pill.setStyleSheet(
+            "background: rgba(245, 208, 138, 0.14); color: #F5D08A; "
+            "border: 1px solid rgba(245, 208, 138, 0.36); border-radius: 7px; "
+            "padding: 3px 9px; font-size: 11px; font-weight: 600;"
+        )
+        self.eq_custom_pill.setVisible(False)
+        eq_bar.addWidget(self.eq_custom_pill)
+
+        self.eq_curve = EqCurvePreview()
+        self.eq_warn_lbl = QLabel()
+        self.eq_warn_lbl.setWordWrap(True)
+        self.eq_warn_lbl.setStyleSheet(
+            "background: rgba(251, 191, 36, 0.06); border: 1px solid rgba(251, 191, 36, 0.24); "
+            "border-radius: 8px; padding: 7px 10px; color: #FCD34D; font-size: 11.5px;"
+        )
+        self.eq_warn_lbl.setVisible(False)
+
+        self.eq_bands_host = QWidget()
+        self.eq_bands_lay = QVBoxLayout(self.eq_bands_host)
+        self.eq_bands_lay.setContentsMargins(0, 2, 0, 0)
+        self.eq_bands_lay.setSpacing(8)
+
+        eil.addLayout(eq_bar)
+        eil.addWidget(self.eq_curve)
+        eil.addWidget(self.eq_warn_lbl)
+        eil.addWidget(self.eq_bands_host)
+
+        eql.addLayout(eh); eql.addWidget(self.cfg_eq_desc); eql.addWidget(self.cfg_eq_unavail); eql.addWidget(self.eq_inner)
+        bl.addWidget(self.eq_card)
 
         # Bottom CTA row
         crow = QHBoxLayout(); crow.setSpacing(10)
@@ -1333,6 +1594,8 @@ class MiMuteWindow(QMainWindow):
 
         # Help menu
         self.menu_help = mb.addMenu("")
+        self.act_welcome_tour = QAction(self)
+        self.act_welcome_tour.triggered.connect(self._show_onboarding)
         self.act_adfu_guide = QAction(self)
         self.act_adfu_guide.triggered.connect(lambda: self._try_switch(PAGE_BACKUP))
         self.act_check_update = QAction(self)
@@ -1341,6 +1604,7 @@ class MiMuteWindow(QMainWindow):
         self.act_github.triggered.connect(
             lambda: QDesktopServices.openUrl(QUrl("https://github.com/mikemaz-dev/MiMute"))
         )
+        self.menu_help.addAction(self.act_welcome_tour)
         self.menu_help.addAction(self.act_adfu_guide)
         self.menu_help.addAction(self.act_check_update)
         self.menu_help.addAction(self.act_github)
@@ -1372,15 +1636,20 @@ class MiMuteWindow(QMainWindow):
 
     def _open_update_dialog(self, info: UpdateInfo):
         self.ver_popover.hideImmediately()
-        dlg = UpdateDialog(info, self.t, self.lang, self)
-        dlg.exec()
-        if dlg.should_quit:
-            app = QApplication.instance()
-            if app is not None:
-                app.quit()
-        else:
-            # Gently remind the user where the update pill lives if they chose "Later"
-            QTimer.singleShot(250, lambda: self._show_ver_popover(auto_hide_ms=4200))
+        sheet = UpdateSheet(info, self.t, self.lang, self.modal_host)
+        sheet.busy_changed.connect(lambda busy: self.modal_host.set_dismiss_on_scrim(not busy))
+
+        def on_done(should_quit: bool):
+            self.modal_host.dismiss()
+            if should_quit:
+                app = QApplication.instance()
+                if app is not None:
+                    app.quit()
+            else:
+                QTimer.singleShot(250, lambda: self._show_ver_popover(auto_hide_ms=4200))
+
+        sheet.finished.connect(on_done)
+        self.modal_host.present(sheet, dismiss_on_scrim=True)
 
     def _on_ver_badge_clicked(self):
         self.ver_popover.hideImmediately()
@@ -1406,25 +1675,47 @@ class MiMuteWindow(QMainWindow):
                 )
                 self._open_update_dialog(info)
             elif not silent:
-                QMessageBox.information(self, self.t("m_check_update"), self.t("upd_up_to_date", cur=APP_VERSION))
+                sheet = ObsidianStatusSheet(
+                    headline=self.t("upd_up_to_date_title"),
+                    body=self.t("upd_up_to_date_sub"),
+                    btn_text=self.t("upd_ok_btn"),
+                    pill_text=f"MiMute v{APP_VERSION}",
+                    kind="ok",
+                    parent=self.modal_host,
+                )
+                sheet.closed.connect(self.modal_host.dismiss)
+                self.modal_host.present(sheet, dismiss_on_scrim=True)
 
         def on_fail(err: str):
             if not silent:
-                QMessageBox.warning(self, self.t("m_check_update"), self.t("upd_check_fail", err=err))
+                sheet = ObsidianStatusSheet(
+                    headline=self.t("upd_check_fail_title"),
+                    body=self.t("upd_check_fail", err=err),
+                    btn_text=self.t("upd_ok_btn"),
+                    kind="warn",
+                    parent=self.modal_host,
+                )
+                sheet.closed.connect(self.modal_host.dismiss)
+                self.modal_host.present(sheet, dismiss_on_scrim=True)
 
         w.found.connect(on_found)
         w.failed.connect(on_fail)
         w.start()
 
     def _show_about(self):
-        box = QMessageBox(self)
-        box.setWindowTitle(self.t("m_about"))
-        box.setTextFormat(Qt.TextFormat.RichText)
-        box.setText(self.t("about_body", ver=APP_VERSION))
         ico_p = bundle_root() / "assets" / ("app_icon_256.png" if (bundle_root() / "assets" / "app_icon_256.png").is_file() else "app_icon.svg")
-        if ico_p.is_file():
-            box.setIconPixmap(QIcon(str(ico_p)).pixmap(64, 64))
-        box.exec()
+        sheet = ObsidianStatusSheet(
+            headline=self.t("m_about"),
+            body=self.t("about_body", ver=APP_VERSION),
+            btn_text=self.t("upd_ok_btn"),
+            pill_text=f"MiMute v{APP_VERSION}",
+            kind="about",
+            rich_text=True,
+            app_icon_path=ico_p if ico_p.is_file() else None,
+            parent=self.modal_host,
+        )
+        sheet.closed.connect(self.modal_host.dismiss)
+        self.modal_host.present(sheet, dismiss_on_scrim=True)
 
     def _bind_shortcuts(self):
         if sys.platform != "darwin":
@@ -1433,6 +1724,9 @@ class MiMuteWindow(QMainWindow):
             QShortcut(QKeySequence("Ctrl+L"), self).activated.connect(self._toggle_log)
 
     def keyPressEvent(self, event):
+        if hasattr(self, "modal_host") and self.modal_host.is_open():
+            self.modal_host.keyPressEvent(event)
+            return
         if not isinstance(self.focusWidget(), QLineEdit) and self.stack.currentIndex() == PAGE_SOUND:
             if event.key() == Qt.Key.Key_Space:
                 self._on_preview_preset(self.sound_opts.poweron_preset)
@@ -1471,12 +1765,259 @@ class MiMuteWindow(QMainWindow):
             self.ev_pwroff.setMode(self.sound_opts.poweroff_mode)
             self.ev_bt.setMode(self.sound_opts.bt_conn_mode)
             self.ev_batt.setMode(self.sound_opts.batt_low_mode)
-            self.toggle_digits.setChecked(self.sound_opts.keep_digits, animate=False)
-            self.toggle_beeps.setChecked(self.sound_opts.keep_beeps, animate=False)
+            self.toggle_quieter_batt.setChecked(is_battery_pct_quieter(self.sound_opts), animate=False, emit=False)
+            tws_eq_q = all(get_voice_mode(self.sound_opts, s) == "quieter" for s in SLOTS_TWS + SLOTS_EQ_NAMES)
+            self.toggle_quieter_tws.setChecked(tws_eq_q, animate=False, emit=False)
+            self.toggle_digits.setChecked(self.sound_opts.keep_digits, animate=False, emit=False)
+            self.toggle_beeps.setChecked(self.sound_opts.keep_beeps, animate=False, emit=False)
             self._refresh_drop_zone()
             self._refresh_event_rows()
+            self._sync_slot_rows()
+            self._sync_theme_selection()
         finally:
             self._suppress_autosave = prev
+
+    def _show_onboarding(self):
+        sheet = OnboardingSheet(self.lang, STRINGS, APP_VERSION, self.modal_host)
+
+        def on_lang(new_lang: str):
+            if new_lang != self.lang:
+                self.lang = new_lang
+                self.ui_prefs.lang = new_lang
+                save_ui_prefs(self.ui_prefs)
+                self.btn_lang.setText(self.lang.upper())
+                self._apply_lang()
+                self._poll_usb()
+
+        def mark_done():
+            if not self.ui_prefs.onboarding_done:
+                self.ui_prefs.onboarding_done = True
+                save_ui_prefs(self.ui_prefs)
+
+        sheet.lang_changed.connect(on_lang)
+        sheet.preview_requested.connect(lambda: self._on_preview_preset("soft_jbl"))
+        sheet.finished.connect(self.modal_host.dismiss)
+        self.modal_host.present(sheet, dismiss_on_scrim=True, on_close=mark_done)
+
+    def _toggle_winter_fx(self):
+        new_val = not self.ui_prefs.effective_winter_fx()
+        self.ui_prefs.winter_fx = new_val
+        save_ui_prefs(self.ui_prefs)
+        self.winter_overlay.setFestiveEnabled(new_val)
+        self._refresh_winter_btn()
+
+    def _refresh_winter_btn(self):
+        on = self.ui_prefs.effective_winter_fx()
+        self.btn_winter.setIcon(render_icon("snowflake", "#C4B5FD" if on else "#52525B", 13))
+        self.btn_winter.setToolTip(self.t("winter_tip_on" if on else "winter_tip_off"))
+        if on:
+            self.btn_winter.setStyleSheet(
+                "QPushButton { background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(196, 181, 253, 0.32); "
+                "border-radius: 6px; padding: 0; }"
+                "QPushButton:hover { background: rgba(168, 85, 247, 0.22); }"
+            )
+        else:
+            self.btn_winter.setStyleSheet(
+                "QPushButton { background: #16161C; border: 1px solid #24242E; border-radius: 6px; padding: 0; }"
+                "QPushButton:hover { border-color: #343442; }"
+            )
+
+    def _refresh_themes_combo(self, select_id: Optional[str] = None):
+        self._voice_themes = list_voice_themes()
+        cur_id = select_id if select_id is not None else self.theme_combo.currentData()
+        self.theme_combo.blockSignals(True)
+        self.theme_combo.clear()
+        self.theme_combo.addItem(self.t("themes_custom"), None)
+        for th in self._voice_themes:
+            self.theme_combo.addItem(th.display_name(self.lang), th.id)
+        idx = 0
+        if cur_id:
+            found_i = self.theme_combo.findData(cur_id)
+            if found_i >= 0:
+                idx = found_i
+        self.theme_combo.setCurrentIndex(idx)
+        self.theme_combo.blockSignals(False)
+        self._update_theme_meta()
+
+    def _sync_theme_selection(self):
+        active_id = detect_active_theme_id(self.sound_opts, self._voice_themes)
+        self.sound_opts.active_theme_id = active_id
+        self.theme_combo.blockSignals(True)
+        idx = self.theme_combo.findData(active_id) if active_id else 0
+        self.theme_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self.theme_combo.blockSignals(False)
+        self._update_theme_meta()
+
+    def _selected_theme(self) -> Optional[VoiceTheme]:
+        tid = self.theme_combo.currentData()
+        if not tid:
+            return None
+        for th in self._voice_themes:
+            if th.id == tid:
+                return th
+        return None
+
+    def _update_theme_meta(self):
+        th = self._selected_theme()
+        if th is None:
+            self.theme_desc_lbl.setText(self.t("themes_sub"))
+            self.btn_theme_apply.setEnabled(False)
+            self.btn_theme_del.setVisible(False)
+            return
+        kind = self.t("themes_builtin" if th.builtin else "themes_user")
+        meta = self.t("themes_meta", n=len(th.clips), kind=kind)
+        desc = th.display_description(self.lang)
+        self.theme_desc_lbl.setText(f"{meta} - {desc}" if desc else meta)
+        self.btn_theme_apply.setEnabled(True)
+        self.btn_theme_del.setVisible(not th.builtin)
+
+    def _on_theme_combo_changed(self, _idx: int):
+        self.theme_status_lbl.setVisible(False)
+        self._update_theme_meta()
+
+    def _on_apply_theme(self):
+        th = self._selected_theme()
+        if th is None:
+            return
+        n = apply_voice_theme(self.sound_opts, th)
+        self._restore_sound_widgets()
+        self._autosave()
+        self._invalidate_build()
+        self.theme_status_lbl.setStyleSheet("font-size: 11.5px; color: #34D399;")
+        self.theme_status_lbl.setText("✓ " + self.t("themes_applied", name=th.display_name(self.lang), n=n))
+        self.theme_status_lbl.setVisible(True)
+        self._append_log(f"Applied voice theme '{th.id}' ({n} slots)")
+        self._sync_state()
+
+    def _on_import_theme_zip(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.t("themes_import_title"), str(Path.home()), self.t("themes_filter")
+        )
+        if not path:
+            return
+        try:
+            th = import_voice_theme_zip(Path(path))
+            self._refresh_themes_combo(select_id=th.id)
+            self.theme_status_lbl.setStyleSheet("font-size: 11.5px; color: #34D399;")
+            self.theme_status_lbl.setText("✓ " + self.t("themes_imported", name=th.display_name(self.lang), n=len(th.clips)))
+            self.theme_status_lbl.setVisible(True)
+            self._append_log(f"Imported voice theme '{th.id}' ({len(th.clips)} clips)")
+        except Exception as exc:
+            self.theme_status_lbl.setStyleSheet("font-size: 11.5px; color: #FCA5A5;")
+            self.theme_status_lbl.setText(self.t("themes_err", err=exc))
+            self.theme_status_lbl.setVisible(True)
+
+    def _on_delete_theme(self):
+        th = self._selected_theme()
+        if th is None or th.builtin:
+            return
+        detach_voice_theme(self.sound_opts, th)
+        if delete_user_theme(th.id):
+            self._refresh_themes_combo(select_id=None)
+            self._restore_sound_widgets()
+            self._autosave()
+            self._invalidate_build()
+            self.theme_status_lbl.setStyleSheet("font-size: 11.5px; color: #A1A1AA;")
+            self.theme_status_lbl.setText(self.t("themes_deleted", name=th.display_name(self.lang)))
+            self.theme_status_lbl.setVisible(True)
+            self._sync_state()
+
+    def _toggle_slots_drawer(self):
+        vis = not self.slots_drawer.isVisible()
+        self.slots_drawer.setVisible(vis)
+        self._refresh_slots_toggle_copy()
+
+    def _refresh_slots_toggle_copy(self):
+        vis = self.slots_drawer.isVisible()
+        self.btn_slots_toggle.setIcon(render_icon("chevron_down" if vis else "chevron_right", "#A1A1AA", 13))
+        self.btn_slots_toggle.setText("  " + self.t("s3_slots_toggle_hide" if vis else "s3_slots_toggle_show"))
+
+    def _sync_slot_rows(self):
+        pick = self.t("ev_custom_pick")
+        for slot, row in self._slot_rows.items():
+            mode = get_voice_mode(self.sound_opts, slot)
+            aud = get_voice_audio(self.sound_opts, slot)
+            row.setMode(mode)
+            row.setCustomFile(aud.name if aud else None, pick)
+
+    def _on_slot_mode_changed(self, slot: int, mode: str):
+        prev_mode = get_voice_mode(self.sound_opts, slot)
+        set_voice_mode(self.sound_opts, slot, mode)
+        if mode == "custom" and not get_voice_audio(self.sound_opts, slot):
+            if not self._pick_slot_audio(slot):
+                set_voice_mode(self.sound_opts, slot, prev_mode)
+        self.sound_opts.active_theme_id = None
+        self._restore_sound_widgets()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+
+    def _pick_slot_audio(self, slot: int) -> bool:
+        filt = "Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.aiff *.aif)"
+        spec = VOICE_BY_SLOT[slot]
+        lbl = VOICE_LABELS[self.lang][spec.key]
+        path, _ = QFileDialog.getOpenFileName(self, lbl, str(Path.home()), filt)
+        if not path:
+            return False
+        self._on_slot_custom_audio(slot, Path(path))
+        return True
+
+    def _on_slot_custom_audio(self, slot: int, path: Path):
+        set_voice_audio(self.sound_opts, slot, path)
+        set_voice_mode(self.sound_opts, slot, "custom")
+        self.sound_opts.active_theme_id = None
+        self._restore_sound_widgets()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+        self._on_preview_slot(slot)
+
+    def _on_preview_slot(self, slot: int):
+        mode = get_voice_mode(self.sound_opts, slot)
+        aud = get_voice_audio(self.sound_opts, slot)
+        bp = self.backup_info.path if self.backup_info else None
+        try:
+            wav = render_slot_preview_wav(
+                slot, mode, peak_db=self.sound_opts.poweron_db, custom_audio=aud, backup_path=bp
+            )
+            if wav:
+                self.s3_audio_err.setVisible(False)
+                play_wav(wav)
+        except Exception as exc:
+            self.s3_audio_err.setText(self.t("s3_preview_err", err=exc))
+            self.s3_audio_err.setVisible(True)
+
+    def _on_quieter_batt_toggle(self, checked: bool):
+        set_battery_pct_quieter(self.sound_opts, checked)
+        self.sound_opts.active_theme_id = None
+        self._sync_slot_rows()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+
+    def _on_quieter_tws_toggle(self, checked: bool):
+        set_tws_and_eq_mode(self.sound_opts, "quieter" if checked else "silent")
+        self.sound_opts.active_theme_id = None
+        self._sync_slot_rows()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+
+    def _on_digits_toggle(self, checked: bool):
+        set_digit_beep_flags(self.sound_opts, keep_digits=checked, keep_beeps=None)
+        self.sound_opts.active_theme_id = None
+        self._sync_slot_rows()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+
+    def _on_beeps_toggle(self, checked: bool):
+        set_digit_beep_flags(self.sound_opts, keep_digits=None, keep_beeps=checked)
+        self.sound_opts.active_theme_id = None
+        self._sync_slot_rows()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
 
     def _refresh_event_rows(self):
         pick = self.t("ev_custom_pick")
@@ -1535,25 +2076,31 @@ class MiMuteWindow(QMainWindow):
 
     def _on_save_profile(self):
         default_name = self._active_profile_name or ""
-        name, ok = QInputDialog.getText(
-            self,
-            self.t("prof_save_title"),
-            self.t("prof_save_prompt"),
-            QLineEdit.EchoMode.Normal,
-            default_name,
+        sheet = ObsidianInputSheet(
+            title=self.t("prof_save_title"),
+            prompt=self.t("prof_save_prompt"),
+            default_text=default_name,
+            ok_text=self.t("prof_save_btn"),
+            cancel_text=self.t("upd_btn_cancel"),
+            parent=self.modal_host,
         )
-        if not ok or not name.strip():
-            return
-        try:
-            saved = save_profile(name, self.sound_opts, self.edit_cfg)
-            self._autosave()
-            self._refresh_profiles_combo(select_name=saved)
-            self.prof_status_lbl.setStyleSheet("font-size: 11px; color: #34D399;")
-            self.prof_status_lbl.setText(self.t("prof_saved", name=saved))
-            self._append_log(f"Saved profile: {saved}")
-            self._sync_state()
-        except Exception as exc:
-            self._append_log(f"Save profile failed: {exc}")
+
+        def on_submit(name: str):
+            self.modal_host.dismiss()
+            try:
+                saved = save_profile(name, self.sound_opts, self.edit_cfg)
+                self._autosave()
+                self._refresh_profiles_combo(select_name=saved)
+                self.prof_status_lbl.setStyleSheet("font-size: 11px; color: #34D399;")
+                self.prof_status_lbl.setText(self.t("prof_saved", name=saved))
+                self._append_log(f"Saved profile: {saved}")
+                self._sync_state()
+            except Exception as exc:
+                self._append_log(f"Save profile failed: {exc}")
+
+        sheet.submitted.connect(on_submit)
+        sheet.cancelled.connect(self.modal_host.dismiss)
+        self.modal_host.present(sheet, dismiss_on_scrim=True)
 
     def _on_delete_profile(self):
         name = self._active_profile_name
@@ -1604,10 +2151,114 @@ class MiMuteWindow(QMainWindow):
         self.sl_idle.setValue(cfg.idle_poweroff_min, emit=False)
         self.sl_wait.setValue(cfg.bt_waitpair_min, emit=False)
         self.sl_defvol.setValue(cfg.default_volume, emit=False)
-        self.chk_rstvol.setChecked(cfg.reset_volume_on_boot, animate=False)
+        self.chk_rstvol.setChecked(cfg.reset_volume_on_boot, animate=False, emit=False)
         self.sl_maxvol.setValue(cfg.max_volume_poweron, emit=False)
         self.sl_minvol.setValue(cfg.min_volume_poweron, emit=False)
+        self.lim_card.setVisible(cfg.has_vol_grades)
+        if cfg.has_vol_grades:
+            self.lim_chips.setValue(cfg.max_volume_ceiling_pct)
+        has_eq = bool(cfg.eq_bands)
+        self.eq_inner.setVisible(has_eq)
+        self.cfg_eq_unavail.setVisible(not has_eq)
+        self.btn_eq_reset_bank.setVisible(has_eq)
+        if has_eq:
+            if self._active_eq_group not in cfg.eq_bands:
+                self._active_eq_group = next(iter(cfg.eq_bands.keys()))
+            self.eq_bank_chips.setValue(self._active_eq_group)
+            self._rebuild_eq_band_sliders()
         self._refresh_bt_vram_note()
+
+    def _on_vol_ceiling_changed(self, pct):
+        if not self.edit_cfg:
+            return
+        self.edit_cfg.max_volume_ceiling_pct = int(pct)
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+
+    def _on_eq_bank_changed(self, group):
+        self._active_eq_group = str(group)
+        self._rebuild_eq_band_sliders()
+
+    def _on_apply_eq_preset(self, preset_key: str):
+        if not self.stock_cfg or not self.edit_cfg:
+            return
+        apply_eq_preset(self.stock_cfg, self.edit_cfg, self._active_eq_group, preset_key)
+        self._rebuild_eq_band_sliders()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+
+    def _on_eq_reset_bank(self):
+        self._on_apply_eq_preset("stock")
+
+    def _rebuild_eq_band_sliders(self):
+        while self.eq_bands_lay.count():
+            item = self.eq_bands_lay.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        self._eq_band_sliders.clear()
+        if not self.edit_cfg or self._active_eq_group not in self.edit_cfg.eq_bands:
+            self.eq_warn_lbl.setVisible(False)
+            return
+        bands = self.edit_cfg.eq_bands[self._active_eq_group]
+        stock_bands = self.stock_cfg.eq_bands.get(self._active_eq_group, {}) if self.stock_cfg else {}
+        for cid, band in sorted(bands.items(), key=lambda kv: kv[1].cutoff_hz):
+            hz_lbl = f"{band.cutoff_hz / 1000:.1f} kHz" if band.cutoff_hz >= 1000 else f"{band.cutoff_hz} Hz"
+            ftype_lbl = "Low-Shelf" if band.filter_type == EQ_FILTER_LOWSHELF else (
+                "High-Shelf" if band.filter_type == EQ_FILTER_HIGHSHELF else "Peak"
+            )
+            sb = stock_bands.get(cid)
+            stock_s = f" (stock {sb.gain_tenths / 10:+.1f})" if sb else ""
+            # Slider operates in 0.5 dB steps (-48 .. +36 -> -24.0 .. +18.0 dB)
+            lo_step = EQ_GAIN_MIN_TENTHS // EQ_GAIN_STEP_TENTHS
+            hi_step = EQ_GAIN_MAX_TENTHS // EQ_GAIN_STEP_TENTHS
+            cur_step = int(round(band.gain_tenths / EQ_GAIN_STEP_TENTHS))
+            sl = SliderRow(
+                lo_step, hi_step, cur_step,
+                fmt=lambda v: f"{(v * EQ_GAIN_STEP_TENTHS) / 10:+.1f} dB",
+            )
+            sl.setTitle(f"{hz_lbl}  •  {ftype_lbl}{stock_s}")
+            sl.valueChanged.connect(lambda v, c=cid: self._on_eq_band_changed(c, v))
+            self.eq_bands_lay.addWidget(sl)
+            self._eq_band_sliders[cid] = sl
+        self._update_eq_curve()
+
+    def _on_eq_band_changed(self, cid: int, step_val: int):
+        if not self.edit_cfg or self._active_eq_group not in self.edit_cfg.eq_bands:
+            return
+        band = self.edit_cfg.eq_bands[self._active_eq_group].get(cid)
+        if band is None:
+            return
+        band.gain_tenths = int(step_val) * EQ_GAIN_STEP_TENTHS
+        self._update_eq_curve()
+        self._autosave()
+        self._invalidate_build()
+        self._sync_state()
+
+    def _update_eq_curve(self):
+        if not self.edit_cfg or self._active_eq_group not in self.edit_cfg.eq_bands:
+            self.eq_warn_lbl.setVisible(False)
+            self.eq_custom_pill.setVisible(False)
+            return
+        ebands = self.edit_cfg.eq_bands[self._active_eq_group]
+        sbands = self.stock_cfg.eq_bands.get(self._active_eq_group, {}) if self.stock_cfg else {}
+        s_pts = [(b.cutoff_hz, b.gain_tenths / 10.0) for b in sbands.values()]
+        e_pts = [(b.cutoff_hz, b.gain_tenths / 10.0) for b in ebands.values()]
+        self.eq_curve.setCurves(s_pts, e_pts)
+        over = any(b.gain_tenths > EQ_GAIN_RECOMMENDED_MAX_TENTHS for b in ebands.values())
+        self.eq_warn_lbl.setVisible(over)
+        self._refresh_eq_preset_highlight()
+
+    def _refresh_eq_preset_highlight(self):
+        matched = detect_eq_preset(self.stock_cfg, self.edit_cfg, self._active_eq_group)
+        for pkey, btn in self.eq_preset_btns.items():
+            is_act = (pkey == matched)
+            if btn.property("active") != is_act:
+                btn.setProperty("active", is_act)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+        self.eq_custom_pill.setVisible(matched is None and self.edit_cfg is not None)
 
     def _refresh_bt_vram_note(self):
         if self.fw_report and self.fw_report.bt_name_patch_supported:
@@ -1671,7 +2322,8 @@ class MiMuteWindow(QMainWindow):
             e.reset_volume_on_boot != s.reset_volume_on_boot,
             e.min_volume_poweron != s.min_volume_poweron,
             e.max_volume_poweron != s.max_volume_poweron,
-        ])
+            e.max_volume_ceiling_pct != s.max_volume_ceiling_pct,
+        ]) + count_eq_changes(s, e)
 
     def _invalidate_build(self):
         self.patched_info = None
@@ -1682,6 +2334,8 @@ class MiMuteWindow(QMainWindow):
     # ── Localization & State Sync ────────────────────────────────────────
     def _toggle_lang(self):
         self.lang = "en" if self.lang == "ru" else "ru"
+        self.ui_prefs.lang = self.lang
+        save_ui_prefs(self.ui_prefs)
         self.btn_lang.setText(self.lang.upper())
         self._apply_lang()
         self._poll_usb()
@@ -1695,6 +2349,9 @@ class MiMuteWindow(QMainWindow):
         self.nav_inspector.setTitle(self.t("nav_inspector"))
         self.nav_recovery.setTitle(self.t("nav_recovery"))
         self.btn_open_data.setText(" " + self.t("open_folder"))
+        self.btn_support.setText(" " + self.t("support_btn"))
+        self.btn_support.setToolTip(self.t("support_tip"))
+        self._refresh_winter_btn()
         self.btn_log_toggle.setText(" " + self.t("log_btn") + "  ⌘L")
         self.btn_log_copy.setText(self.t("log_copy"))
         self._hint_play_lbl.setText(self.t("hint_play"))
@@ -1750,13 +2407,37 @@ class MiMuteWindow(QMainWindow):
         self.btn_test_db.setText(" " + self.t("s3_vol_test"))
         self._refresh_drop_zone()
 
+        self.s3_sec_themes.setText(self.t("themes_hdr"))
+        self.btn_theme_apply.setText(self.t("themes_apply_btn"))
+        self.btn_theme_import.setText(self.t("themes_import_btn"))
+        self.btn_theme_del.setText(self.t("themes_del_btn"))
+        self._refresh_themes_combo()
+
         self.s3_sec_events.setText(self.t("s3_sec_events"))
         self.ev_pwroff.setCopy(self.t("ev_pwroff"), self.t("ev_silent"), self.t("ev_soft_off"), self.t("ev_custom"))
         self.ev_bt.setCopy(self.t("ev_bt"), self.t("ev_silent"), self.t("ev_soft_bt"), self.t("ev_custom"))
         self.ev_batt.setCopy(self.t("ev_batt"), self.t("ev_silent"), self.t("ev_soft_batt"), self.t("ev_custom"))
         self._refresh_event_rows()
+        self.toggle_quieter_batt.setText(self.t("s3_quieter_batt"))
+        self.toggle_quieter_tws.setText(self.t("s3_quieter_tws"))
         self.toggle_digits.setText(self.t("s3_keep_digits"))
         self.toggle_beeps.setText(self.t("s3_keep_beeps"))
+        self._refresh_slots_toggle_copy()
+        self.s3_slots_hint.setText(self.t("s3_slots_hint"))
+        for gid, ru_t, en_t in VOICE_GROUPS:
+            if gid in self._slot_group_headers:
+                self._slot_group_headers[gid].setText(ru_t if self.lang == "ru" else en_t)
+        mode_lbls = {
+            "silent": self.t("slot_mode_silent"),
+            "quieter": self.t("slot_mode_quieter"),
+            "soft": self.t("slot_mode_soft"),
+            "stock": self.t("slot_mode_stock"),
+            "custom": self.t("slot_mode_custom"),
+        }
+        for spec in VOICE_SLOTS:
+            if spec.slot in self._slot_rows:
+                self._slot_rows[spec.slot].setCopy(VOICE_LABELS[self.lang][spec.key], mode_lbls)
+        self._sync_slot_rows()
         self.btn_to_settings.setText(self.t("s3_btn_settings"))
         self.btn_build.setText(self.t("s3_btn_build"))
 
@@ -1790,6 +2471,21 @@ class MiMuteWindow(QMainWindow):
         self.chk_rstvol.setText(self.t("cfg_rstvol_lbl"))
         self.sl_maxvol.setTitle(self.t("cfg_maxvol_lbl")); self.sl_maxvol.setFormatter(vol_fmt)
         self.sl_minvol.setTitle(self.t("cfg_minvol_lbl")); self.sl_minvol.setFormatter(vol_fmt)
+        self.cfg_lim_hdr.setText(self.t("cfg_lim_hdr"))
+        self.cfg_lim_desc.setText(self.t("cfg_lim_desc"))
+        self.lim_chips.setLabels([self.t(f"cfg_lim_{p}") for p in VOL_CEILING_CHOICES])
+        self.cfg_eq_hdr.setText(self.t("cfg_eq_hdr"))
+        self.cfg_eq_desc.setText(self.t("cfg_eq_desc"))
+        self.cfg_eq_unavail.setText(self.t("cfg_eq_unavail"))
+        self.eq_bank_chips.setLabels([self.t("cfg_eq_mode_normal"), self.t("cfg_eq_mode_bass")])
+        self.eq_preset_btns["stock"].setText(self.t("cfg_eq_preset_stock"))
+        self.eq_preset_btns["deeper_bass"].setText(self.t("cfg_eq_preset_bass"))
+        self.eq_preset_btns["warm"].setText(self.t("cfg_eq_preset_warm"))
+        self.eq_preset_btns["clear_vocals"].setText(self.t("cfg_eq_preset_vocal"))
+        self.eq_custom_pill.setText(self.t("cfg_eq_preset_custom"))
+        self._refresh_eq_preset_highlight()
+        self.btn_eq_reset_bank.setText(self.t("cfg_eq_reset_bank"))
+        self.eq_warn_lbl.setText(self.t("cfg_eq_warn_clip"))
         self.btn_cfg_reset.setText(self.t("cfg_btn_reset"))
         self.btn_cfg_build.setText(self.t("cfg_btn_build"))
 
@@ -1847,9 +2543,11 @@ class MiMuteWindow(QMainWindow):
             self.act_minimize.setText(self.t("m_minimize"))
             self.act_close.setText(self.t("m_close"))
             self.menu_help.setTitle(self.t("m_help"))
+            self.act_welcome_tour.setText(self.t("m_welcome_tour"))
             self.act_adfu_guide.setText(self.t("m_adfu_guide"))
             self.act_check_update.setText(self.t("m_check_update"))
             self.act_github.setText(self.t("m_github"))
+        self._poll_usb()
         self._sync_state()
 
     def _refresh_drop_zone(self):
@@ -1963,11 +2661,7 @@ class MiMuteWindow(QMainWindow):
         # Sound page
         for pid, card in self.preset_cards.items():
             card.setSelected(pid == self.sound_opts.poweron_preset)
-        any_active_ev = (
-            self.sound_opts.poweroff_mode != "silent"
-            or self.sound_opts.bt_conn_mode != "silent"
-            or self.sound_opts.batt_low_mode != "silent"
-        )
+        any_active_ev = any(get_voice_mode(self.sound_opts, s.slot) != "silent" for s in VOICE_SLOTS)
         self.vol_card.setVisible(self.sound_opts.poweron_preset != "silent" or any_active_ev)
         self.drop_zone.setVisible(self.sound_opts.poweron_preset == "custom")
         self.btn_prof_del.setEnabled(self._active_profile_name is not None and not busy)
@@ -2171,7 +2865,9 @@ class MiMuteWindow(QMainWindow):
 
     def _on_select_preset(self, pid: str):
         self.sound_opts.poweron_preset = pid
+        self.sound_opts.active_theme_id = None
         self.s3_audio_err.setVisible(False)
+        self._sync_slot_rows()
         self._autosave()
         self._invalidate_build()
         self._sync_state()
@@ -2191,7 +2887,9 @@ class MiMuteWindow(QMainWindow):
             if not picked:
                 setattr(self.sound_opts, mode_attr, prev_mode)
                 row.setMode(prev_mode)
+        self.sound_opts.active_theme_id = None
         self._refresh_event_rows()
+        self._sync_slot_rows()
         self._autosave()
         self._invalidate_build()
         self._sync_state()
@@ -2209,7 +2907,9 @@ class MiMuteWindow(QMainWindow):
         setattr(self.sound_opts, audio_attr, path)
         setattr(self.sound_opts, mode_attr, "custom")
         row.setMode("custom")
+        self.sound_opts.active_theme_id = None
         self._refresh_event_rows()
+        self._sync_slot_rows()
         self._autosave()
         self._invalidate_build()
         self._sync_state()
@@ -2219,8 +2919,9 @@ class MiMuteWindow(QMainWindow):
         mode_attr, audio_attr, _ = self._event_binding(event_key)
         mode = getattr(self.sound_opts, mode_attr)
         audio_p = getattr(self.sound_opts, audio_attr)
+        bp = self.backup_info.path if self.backup_info else None
         try:
-            wav = render_event_preview_wav(event_key, mode, audio_p, self.sound_opts.poweron_db)
+            wav = render_event_preview_wav(event_key, mode, audio_p, self.sound_opts.poweron_db, backup_path=bp)
             if wav:
                 self.s3_audio_err.setVisible(False)
                 play_wav(wav)
@@ -2229,16 +2930,13 @@ class MiMuteWindow(QMainWindow):
             self.s3_audio_err.setVisible(True)
             self._append_log(f"Event preview error ({event_key}): {exc}")
 
-    def _on_sound_toggle(self, _):
-        self.sound_opts.keep_digits = self.toggle_digits.isChecked()
-        self.sound_opts.keep_beeps = self.toggle_beeps.isChecked()
-        self._autosave()
-        self._invalidate_build()
-        self._sync_state()
-
     def _on_preview_preset(self, pid: str):
+        bp = self.backup_info.path if self.backup_info else None
         try:
-            wav = render_preview_wav(pid, self.sound_opts.poweron_db, self.sound_opts.custom_audio)
+            if pid in ("stock", "quieter"):
+                wav = render_slot_preview_wav(39, pid, self.sound_opts.poweron_db, backup_path=bp)
+            else:
+                wav = render_preview_wav(pid, self.sound_opts.poweron_db, self.sound_opts.custom_audio)
             if wav:
                 self.s3_audio_err.setVisible(False)
                 play_wav(wav)
@@ -2461,11 +3159,6 @@ class MiMuteWindow(QMainWindow):
             self._append_log(f"Recovery failed: {msg}")
 
         self._start_worker(task, self.rec_prog.setProgress, done, err)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if hasattr(self, "ver_popover") and self.ver_popover.isVisible():
-            self.ver_popover.reposition(self.ver_badge)
 
     def closeEvent(self, event):
         stop_preview()

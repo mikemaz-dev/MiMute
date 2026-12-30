@@ -1,16 +1,21 @@
 """Persistent user settings & named profiles (stored as JSON in app_data_dir).
 
-Profiles store ONLY sound & CONFIG.BIN preferences — never raw firmware images —
+Profiles store ONLY sound & CONFIG.BIN preferences (never raw firmware images),
 so each speaker is always patched on top of its own verified stock backup.
+Backwards-compatible with schema 1 (v1.1.x) profiles.
 """
 import json
 import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from core.config_ops import SpeakerConfig
+from core.config_ops import (
+    EQ_GAIN_MAX_TENTHS, EQ_GAIN_MIN_TENTHS, SpeakerConfig, VOL_CEILING_CHOICES,
+)
 from core.firmware_ops import SoundOptions
 from core.paths import app_data_dir
+from core.voice_slots import NONLEGACY_SLOTS, VOICE_ROW_MODES, sync_legacy_flags
+from core.voice_themes import normalize_saved_theme_audio
 
 _SAFE_NAME = re.compile(r"[^a-zA-Z0-9а-яА-ЯёЁ _-]+")
 
@@ -32,13 +37,18 @@ def _path_str(p: Optional[Path]) -> Optional[str]:
 def _opt_path(v) -> Optional[Path]:
     if not v:
         return None
-    p = Path(v)
-    return p if p.is_file() else None
+    return normalize_saved_theme_audio(Path(v))
 
 
 def serialize_state(sound: SoundOptions, cfg: Optional[SpeakerConfig]) -> dict:
+    voice_modes_out = {str(k): str(v) for k, v in (sound.voice_modes or {}).items() if int(k) in NONLEGACY_SLOTS}
+    voice_audio_out = {
+        str(k): str(v)
+        for k, v in (sound.voice_audio or {}).items()
+        if int(k) in NONLEGACY_SLOTS and v is not None
+    }
     data: Dict[str, object] = {
-        "schema": 1,
+        "schema": 2,
         "sound": {
             "poweron_preset": sound.poweron_preset,
             "poweron_db": int(sound.poweron_db),
@@ -51,9 +61,15 @@ def serialize_state(sound: SoundOptions, cfg: Optional[SpeakerConfig]) -> dict:
             "batt_low_audio": _path_str(sound.batt_low_audio),
             "keep_digits": bool(sound.keep_digits),
             "keep_beeps": bool(sound.keep_beeps),
+            "voice_modes": voice_modes_out,
+            "voice_audio": voice_audio_out,
+            "active_theme_id": sound.active_theme_id,
         },
     }
     if cfg is not None:
+        eq_gains: Dict[str, Dict[str, int]] = {}
+        for group, bands in (cfg.eq_bands or {}).items():
+            eq_gains[group] = {str(cid): int(b.gain_tenths) for cid, b in bands.items()}
         data["config"] = {
             "bt_name": cfg.bt_name,
             "idle_poweroff_min": int(cfg.idle_poweroff_min),
@@ -62,6 +78,8 @@ def serialize_state(sound: SoundOptions, cfg: Optional[SpeakerConfig]) -> dict:
             "reset_volume_on_boot": bool(cfg.reset_volume_on_boot),
             "min_volume_poweron": int(cfg.min_volume_poweron),
             "max_volume_poweron": int(cfg.max_volume_poweron),
+            "max_volume_ceiling_pct": int(cfg.max_volume_ceiling_pct),
+            "eq_gains": eq_gains,
         }
     return data
 
@@ -71,6 +89,35 @@ def apply_state_dict(
     base_cfg: Optional[SpeakerConfig],
 ) -> Tuple[SoundOptions, Optional[SpeakerConfig]]:
     sd = data.get("sound") or {}
+    voice_modes: Dict[int, str] = {}
+    raw_vm = sd.get("voice_modes")
+    if isinstance(raw_vm, dict):
+        for k, v in raw_vm.items():
+            try:
+                slot = int(k)
+            except (TypeError, ValueError):
+                continue
+            if slot in NONLEGACY_SLOTS and str(v) in VOICE_ROW_MODES:
+                voice_modes[slot] = str(v)
+
+    voice_audio: Dict[int, Path] = {}
+    raw_va = sd.get("voice_audio")
+    if isinstance(raw_va, dict):
+        for k, v in raw_va.items():
+            try:
+                slot = int(k)
+            except (TypeError, ValueError):
+                continue
+            if slot in NONLEGACY_SLOTS:
+                p = _opt_path(v)
+                if p is not None:
+                    voice_audio[slot] = p
+
+    # Fall back to silent for any custom slot whose audio file is gone
+    for slot, mode in list(voice_modes.items()):
+        if mode == "custom" and slot not in voice_audio:
+            voice_modes[slot] = "silent"
+
     sound = SoundOptions(
         poweron_preset=str(sd.get("poweron_preset", "soft_jbl")),
         poweron_db=max(-30, min(-12, int(sd.get("poweron_db", -21)))),
@@ -83,8 +130,10 @@ def apply_state_dict(
         batt_low_audio=_opt_path(sd.get("batt_low_audio")),
         keep_digits=bool(sd.get("keep_digits", False)),
         keep_beeps=bool(sd.get("keep_beeps", False)),
+        voice_modes=voice_modes,
+        voice_audio=voice_audio,
+        active_theme_id=str(sd["active_theme_id"]) if sd.get("active_theme_id") else None,
     )
-    # Fall back safely if a saved custom clip was deleted from disk
     if sound.poweron_preset == "custom" and sound.custom_audio is None:
         sound.poweron_preset = "soft_jbl"
     if sound.poweroff_mode == "custom" and sound.poweroff_audio is None:
@@ -93,6 +142,8 @@ def apply_state_dict(
         sound.bt_conn_mode = "silent"
     if sound.batt_low_mode == "custom" and sound.batt_low_audio is None:
         sound.batt_low_mode = "silent"
+    if voice_modes:
+        sync_legacy_flags(sound)
 
     cfg_out = base_cfg
     cd = data.get("config")
@@ -113,6 +164,26 @@ def apply_state_dict(
             base_cfg.max_volume_poweron = max(0, min(31, int(cd["max_volume_poweron"])))
         if base_cfg.min_volume_poweron > base_cfg.max_volume_poweron:
             base_cfg.min_volume_poweron = base_cfg.max_volume_poweron
+        if "max_volume_ceiling_pct" in cd:
+            try:
+                pct = int(cd["max_volume_ceiling_pct"])
+                if pct in VOL_CEILING_CHOICES:
+                    base_cfg.max_volume_ceiling_pct = pct
+            except (TypeError, ValueError):
+                pass
+        raw_eq = cd.get("eq_gains")
+        if isinstance(raw_eq, dict):
+            for group, gmap in raw_eq.items():
+                if group not in base_cfg.eq_bands or not isinstance(gmap, dict):
+                    continue
+                for cid_s, gval in gmap.items():
+                    try:
+                        cid = int(cid_s)
+                        gv = max(EQ_GAIN_MIN_TENTHS, min(EQ_GAIN_MAX_TENTHS, int(gval)))
+                    except (TypeError, ValueError):
+                        continue
+                    if cid in base_cfg.eq_bands[group]:
+                        base_cfg.eq_bands[group][cid].gain_tenths = gv
         cfg_out = base_cfg
     return sound, cfg_out
 

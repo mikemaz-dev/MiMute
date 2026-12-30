@@ -1,15 +1,34 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://mikemaz-dev.github.io/MiMute/</loc>
-    <lastmod>2026-12-19</lastmod>
-    <changefreq>monthly</changefreq>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://mikemaz-dev.github.io/MiMute/images/hero_speaker.png</image:loc>
+      <image:title>Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB)</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mikemaz-dev.github.io/MiMute/images/overview.png</image:loc>
+      <image:title>MiMute v1.2.0 Desktop App Overview</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mikemaz-dev.github.io/MiMute/images/settings.png</image:loc>
+      <image:title>MiMute v1.2.0 Parametric DSP Equalizer and Volume Limiter</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://mikemaz-dev.github.io/MiMute/llms.txt</loc>
-    <lastmod>2026-12-19</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://mikemaz-dev.github.io/MiMute/llms-full.txt</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
 </urlset>

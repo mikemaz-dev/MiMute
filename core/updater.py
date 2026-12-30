@@ -21,7 +21,7 @@ import certifi
 
 from core.paths import app_data_dir
 
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.2.0"
 GITHUB_REPO = "mikemaz-dev/MiMute"
 RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"

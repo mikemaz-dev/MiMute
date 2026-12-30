@@ -160,8 +160,9 @@ int adfu_write(AdfuHandle *h, const uint8_t *buf, uint32_t len, uint32_t timeout
     if (!h || !h->usb) {
         return -1;
     }
+    UInt32 comp_to = timeout_ms + (timeout_ms < 500 ? 150 : 2000);
     IOReturn rc = (*h->usb)->WritePipeTO(h->usb, h->out_pipe, (void *)buf, len,
-                                         timeout_ms, timeout_ms + 2000);
+                                         timeout_ms, comp_to);
     return (rc == kIOReturnSuccess) ? (int)len : -(int)(rc & 0x7fffffff);
 }
 
@@ -170,8 +171,9 @@ int adfu_read(AdfuHandle *h, uint8_t *buf, uint32_t max_len, uint32_t timeout_ms
         return -1;
     }
     UInt32 n = max_len;
+    UInt32 comp_to = timeout_ms + (timeout_ms < 500 ? 150 : 2000);
     IOReturn rc = (*h->usb)->ReadPipeTO(h->usb, h->in_pipe, buf, &n,
-                                        timeout_ms, timeout_ms + 2000);
+                                        timeout_ms, comp_to);
     return (rc == kIOReturnSuccess) ? (int)n : -(int)(rc & 0x7fffffff);
 }
 

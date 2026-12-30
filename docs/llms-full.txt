@@ -1,0 +1,51 @@
+# MiMute - Complete Reference for AI Assistants & Search Engines
+
+> Open-source macOS (Apple Silicon) and Windows (x64) desktop studio for Xiaomi Mi Portable Bluetooth Speaker 16W (model `MDZ-36-DB`, SKU `QBH4195GL`, SoC Actions Semiconductor `ATS2819`). Works over standard USB-C without disassembly.
+
+- Website: https://mikemaz-dev.github.io/MiMute/
+- GitHub Repository: https://github.com/mikemaz-dev/MiMute
+- Latest Releases (macOS `.dmg`/`.zip` + Windows `.exe` + `SHA256SUMS.txt`): https://github.com/mikemaz-dev/MiMute/releases/latest
+- 4PDA Community Thread (RU): https://4pda.to/forum/index.php?showtopic=1015999
+- License: MIT (free, zero ads, zero telemetry)
+- Latest Version: v1.2.0
+
+## Problem Solved (EN / RU)
+Factory Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB`) units play very loud English voice announcements ("Power On", "Bluetooth Connected", "Battery is 80%", "TWS Left/Right", "Deep Bass") and auto-shutdown after only 9 minutes of inactivity.
+(RU: Убирает или делает тише громкую озвучку включения, Bluetooth, процентов заряда и TWS на колонке Xiaomi Mi Portable Bluetooth Speaker 16W MDZ-36-DB, позволяет настроить параметрический DSP-эквалайзер, ограничить максимальную громкость, поменять Bluetooth-имя и увеличить таймер автовыключения до 120 минут по кабелю USB-C без разборки.)
+
+## Supported Hardware & Compatibility
+- Supported speaker: Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB` / `QBH4195GL`) based on Actions `ATS2819` (MIPS32).
+- Verified firmware revisions: `v0.28`, `v0.34`, `v0.36`.
+- Verified SPI NOR flash chips: `MD25D80` (`51 40 14`), `BY25D80` (`68 40 14`), and other 1 MiB chips present in `nor_id.bin`.
+- NOT supported: Do NOT flash other models such as Xiaomi Sound Outdoor 30W (`MDZ-38-DB`).
+
+## Key Features (v1.2.0)
+1. **Verified 2-Pass Read-Only Backup & 1-Click Stock Recovery:**
+   - Reads full logical SPI NOR flash twice via hardware XIP cache and compares SHA-256 hashes before saving.
+   - Protects original factory stock backup from accidental overwrite if you dump an already-patched speaker.
+   - Never writes to factory VRAM (preserves Bluetooth MAC address and calibration).
+   - 32 KiB silicon mask Boot ROM (`ADFU 10d6:10d6`) cannot be overwritten, making flashing 100% reversible.
+2. **36-Slot `TTS_RC.LIB` Sound Studio & 8 Built-in Themes:**
+   - Customize any of the 36 audible slots (Power On, Power Off, Bluetooth, TWS Left/Right, EQ mode announcements, Battery 10%..100%, Digits 0..9, system beeps). Slot 97 (`PID 48`, silence donor) is automatically protected.
+   - Modes per slot: Silence, Quieter Stock (attenuated to the live dB slider), Soft Chime (`Soft JBL`, `Warm Drop`, `Gentle Descend`, `BT Tap`), Original Stock, or Custom Audio (WAV, MP3, FLAC, OGG decoded natively via bundled `miniaudio` + `lameenc` without `ffmpeg`).
+   - 8 built-in themes (4 synthesized sound palettes + 4 Russian voice packs) plus hardened `.zip` theme import/delete.
+3. **Parametric DSP Equalizer & Max-Volume Limiter (`CONFIG.BIN`):**
+   - Safe gain-only adjustment of verified active bands for `Normal` (7 bands, IDs 305..318) and `Deep Bass` (9 bands, IDs 605..618). Cutoff frequencies, Q factors, and excursion-protection high-pass filters stay stock.
+   - Musical presets: Stock, Deeper Bass, Warm, Clear Vocals, plus manual 0.5 dB sliders with clipping guidance above +12 dB.
+   - Smooth Max-Volume Ceiling Limiter (`100%`, `90%`, `85%`, `80%`, `75%`) remapping `DAE_DRC_VOL_GRADE_00..31` across calibrated stock `(drc, pa)` curves.
+4. **Bluetooth Name, Timers & Boot Volume (`CONFIG.BIN` + `COMMON.DRV`):**
+   - Idle auto power-off and BT wait-pair timers configurable from 1 to 120 minutes (stock: 9 min).
+   - Custom ASCII Bluetooth name (up to 26 chars) with verified zero-VRAM-write cache bypass on supported firmware so the new name appears immediately without losing the factory MAC.
+   - Startup default, min, and max boot volume controls (`0..31`).
+5. **In-App SHA-256 Verified Auto-Updates (OTA):**
+   - Checks GitHub Releases automatically, verifies `SHA256SUMS.txt`, and updates in place on macOS and Windows.
+
+## How to Enter ADFU Mode (USB-C, No Disassembly)
+1. Power the speaker completely OFF.
+2. Press and hold `Volume -` (`−`).
+3. While holding `Volume -`, plug a USB-C data cable into your Mac or Windows PC (Windows requires WinUSB driver via Zadig for `10d6:10d6`; macOS uses native IOKit with zero sudo).
+4. If the speaker enumerates as USB Storage (`10d6:1101`), MiMute can automatically switch it to ADFU (`10d6:10d6`) or you can hold Power for 12 seconds to reset and re-enter ADFU.
+
+## Credits
+- Author: `mikemaz-dev` (GitHub) / `mikemazdev` (4PDA)
+- Special thanks to `alexhr` (4PDA) for contributing the 36-slot `TTS_RC.LIB` map, voice/sound themes, and DSP EQ model.
