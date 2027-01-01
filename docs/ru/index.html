@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MiMute - Убрать звуки и настроить Xiaomi 16W MDZ-36-DB</title>
+  <meta name="description" content="Бесплатная утилита для Xiaomi 16W (MDZ-36-DB) по USB-C: убрать озвучку, 36 звуков, 8 тем, DSP-эквалайзер, лимитер и автовыключение до 120 мин." />
+  <meta name="keywords" content="убрать звуки Xiaomi 16W, отключить озвучку Xiaomi Mi Portable Bluetooth Speaker 16W, MDZ-36-DB, QBH4195GL, ATS2819, MiMute, прошивка по USB-C, DSP эквалайзер, автовыключение, 4PDA, macOS, Windows" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="theme-color" content="#09090B" />
+
+  <link rel="canonical" href="https://mikemaz-dev.github.io/MiMute/ru/" />
+  <link rel="alternate" hreflang="ru" href="https://mikemaz-dev.github.io/MiMute/ru/" />
+  <link rel="alternate" hreflang="en" href="https://mikemaz-dev.github.io/MiMute/" />
+  <link rel="alternate" hreflang="x-default" href="https://mikemaz-dev.github.io/MiMute/" />
+
+  <link rel="icon" href="../favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="48x48" href="../images/favicon-48.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../images/favicon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../images/apple-touch-icon.png" />
+  <link rel="manifest" href="../site.webmanifest" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs.txt Summary" />
+  <link rel="alternate" type="text/plain" href="../llms-full.txt" title="LLMs-full.txt Documentation" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="MiMute" />
+  <meta property="og:locale" content="ru_RU" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:url" content="https://mikemaz-dev.github.io/MiMute/ru/" />
+  <meta property="og:title" content="MiMute - Убрать звуки и настроить Xiaomi 16W MDZ-36-DB" />
+  <meta property="og:description" content="Бесплатная утилита для Xiaomi 16W (MDZ-36-DB) по USB-C: убрать озвучку, 36 звуков, 8 тем, DSP-эквалайзер, лимитер и автовыключение до 120 мин." />
+  <meta property="og:image" content="https://mikemaz-dev.github.io/MiMute/images/overview_ru.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="MiMute - Убрать звуки и настроить Xiaomi 16W MDZ-36-DB" />
+  <meta name="twitter:description" content="Уберите громкую озвучку, настройте 36 звуков, DSP-эквалайзер и автовыключение на Xiaomi 16W (MDZ-36-DB) по USB-C без разборки." />
+  <meta name="twitter:image" content="https://mikemaz-dev.github.io/MiMute/images/overview_ru.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://mikemaz-dev.github.io/MiMute/#website",
+        "name": "MiMute",
+        "alternateName": ["MiMute App", "MiMute Studio"],
+        "url": "https://mikemaz-dev.github.io/MiMute/",
+        "inLanguage": ["ru", "en"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "MiMute",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS (Apple Silicon), Windows 10/11 (x64)",
+        "softwareVersion": "1.2.0",
+        "inLanguage": "ru",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://mikemaz-dev.github.io/MiMute/ru/",
+        "downloadUrl": "https://github.com/mikemaz-dev/MiMute/releases/latest",
+        "codeRepository": "https://github.com/mikemaz-dev/MiMute",
+        "screenshot": "https://mikemaz-dev.github.io/MiMute/images/overview_ru.png",
+        "image": "https://mikemaz-dev.github.io/MiMute/images/hero_speaker.png",
+        "description": "Бесплатное Open Source приложение под macOS и Windows для настройки колонки Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB / Actions ATS2819) по кабелю USB-C без разборки: отключение громкой озвучки, 36 звуковых слотов TTS_RC.LIB, 8 встроенных тем, параметрический DSP-эквалайзер, лимитер громкости, смена Bluetooth-имени и автовыключение до 120 минут.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" },
+        "author": { "@type": "Person", "name": "mikemaz-dev", "url": "https://github.com/mikemaz-dev" }
+      },
+      {
+        "@type": "FAQPage",
+        "inLanguage": "ru",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Как убрать озвучку Xiaomi 16W (MDZ-36-DB) без разборки колонки?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "На выключенной колонке зажмите кнопку уменьшения громкости (−) и подключите USB-C к Mac или Windows. Чип Actions ATS2819 входит в аппаратный Boot ROM (ADFU 10d6:10d6), после чего MiMute снимает 2-проходный бэкап с проверкой SHA-256 и прошивает настроенный образ по USB."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Можно ли вернуть заводскую прошивку? Насколько это безопасно?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "В чип Actions ATS2819 вшит аппаратный загрузчик Boot ROM (32 КБ mask-ROM в кремнии нельзя перезаписать), а MiMute не даёт шить без проверенного 2-проходного бэкапа и не трогает заводскую VRAM. Как при любой записи во флеш-память, не отключайте кабель USB-C и питание во время прошивки (~10 сек) и используйте только совместимые ревизии MDZ-36-DB."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Какие версии прошивок и чипов памяти Xiaomi MDZ-36-DB поддерживаются?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Проверено на колонках Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB) с прошивками v0.28, v0.34 и v0.36 и флеш-памятью MD25D80, BY25D80 (и всеми 1 MiB SPI NOR из nor_id.bin). Не используйте MiMute для других моделей вроде MDZ-38-DB."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <div class="ambient"></div>
+  <canvas id="snow-canvas"></canvas>
+  <div class="garland-wrap" aria-hidden="true">
+    <canvas id="garland-canvas"></canvas>
+  </div>
+
+  <header>
+    <div class="container nav">
+      <a href="#top" class="brand">
+        <img src="../images/logo.png" alt="MiMute" />
+        <span>MiMute</span>
+        <span class="ver-tag">v1.2</span>
+      </a>
+      <nav class="nav-links" aria-label="Основная навигация">
+        <a href="#features" data-section="features">Возможности</a>
+        <a href="#preview" data-section="preview">Скриншоты</a>
+        <a href="#faq" data-section="faq">Вопросы</a>
+        <a href="#community" data-section="community">Сообщество</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="../" class="btn-icon" hreflang="en" lang="en" aria-label="English version">EN</a>
+        <a href="https://github.com/mikemaz-dev/MiMute" target="_blank" rel="noopener noreferrer" class="btn btn-support">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5D08A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l2.65 5.36 5.92.86-4.28 4.18 1.01 5.9L12 16.72 6.7 19.5l1.01-5.9-4.28-4.18 5.92-.86L12 3.2z"/></svg>
+          <span>Поддержать на GitHub</span>
+          <span class="star-count" data-gh-stars>7</span>
+        </a>
+      </div>
+    </div>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+  </header>
+
+  <main id="top">
+    <!-- Asymmetric 2-Column Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="holiday-pill hero-anim" style="--d:40ms">
+            <span>❄</span>
+            <span>Новогодний релиз v1.2.0 →</span>
+          </a>
+          <h1 class="hero-anim" style="--d:110ms">Тихая колонка.<br/>Чистый звук.</h1>
+          <p class="lead hero-anim" style="--d:180ms">
+            Настройте Xiaomi MDZ-36-DB (16W) по USB-C без разборки. Редактор всех 36 звуковых слотов, 8 готовых тем, DSP-эквалайзер, лимитер и автовыключение до 120 минут.
+          </p>
+          <div class="cta-row hero-anim" style="--d:240ms">
+            <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Скачать для macOS</a>
+            <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Скачать Windows .exe</a>
+          </div>
+
+          <!-- Inline Live Audio Preview -->
+          <div class="audio-bar spotlight-card hero-anim" style="--d:310ms" id="audio-bar">
+            <div class="audio-bar-top">
+              <span>Прослушать пресеты</span>
+              <span class="db-pill">-21 dB</span>
+            </div>
+            <div class="audio-bar-main">
+              <button class="play-btn" id="hero-play" aria-label="Прослушать пресет">
+                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8a.75.75 0 0 1 1.14-.64l8.1 5.2a.75.75 0 0 1 0 1.28l-8.1 5.2A.75.75 0 0 1 4.5 13.2V2.8z"/></svg>
+              </button>
+              <div>
+                <div id="audio-title" style="font-size:13.5px;font-weight:600;color:#FAFAFA;">Soft JBL Chime</div>
+                <div id="audio-sub" style="font-size:11.5px;color:#71717A;">Включение • 0.78с</div>
+              </div>
+              <div class="wave" aria-hidden="true">
+                <span style="height:10px"></span><span style="height:18px"></span><span style="height:24px"></span>
+                <span style="height:14px"></span><span style="height:26px"></span><span style="height:19px"></span>
+                <span style="height:12px"></span><span style="height:22px"></span><span style="height:15px"></span>
+                <span style="height:9px"></span>
+              </div>
+            </div>
+            <div class="audio-select-row">
+              <button class="clip-chip active" data-src="../audio/soft_jbl_21db.mp3" data-title="Soft JBL Chime" data-sub="Включение • 0.78с">Soft JBL</button>
+              <button class="clip-chip" data-src="../audio/warm_drop_21db.mp3" data-title="Warm Drop" data-sub="Включение • 0.50с">Warm Drop</button>
+              <button class="clip-chip" data-src="../audio/poweroff_soft.mp3" data-title="Gentle Descend" data-sub="Выключение">Power Off</button>
+              <button class="clip-chip" data-src="../audio/bt_tap_soft.mp3" data-title="Soft BT Tap" data-sub="Bluetooth подключён">BT Tap</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual hero-anim" style="--d:170ms" id="hero-visual">
+          <div class="speaker-frame" id="speaker-frame">
+            <div class="acoustic-rings" aria-hidden="true">
+              <span class="acoustic-ring"></span>
+              <span class="acoustic-ring"></span>
+              <span class="acoustic-ring"></span>
+            </div>
+            <img src="../images/hero_speaker.png" alt="Колонка Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB)" />
+          </div>
+          <div class="hud-pill">
+            <span class="hud-dot"></span>
+            <span>Power On: <strong>-21 dB</strong></span>
+            <span>•</span>
+            <span>Автовыкл: <strong>60 мин</strong></span>
+            <span>•</span>
+            <span>Deep Bass: <strong>+2.5 dB</strong></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Column Bento Features -->
+    <section class="features-sec" id="features">
+      <div class="container bento-3">
+        <div class="bento-card spotlight-card reveal" style="--d:0ms">
+          <div class="bento-ico">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="1.7" stroke-linecap="round"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.4"/><circle cx="17.5" cy="16" r="2.4"/></svg>
+          </div>
+          <h3>36 звуковых слотов и 8 тем</h3>
+          <p>Замените любой из 36 слотов TTS_RC.LIB (включение, TWS Left/Right, EQ, проценты батареи) на тишину, тихий родной звук, 8 встроенных тем или свой ZIP-архив.</p>
+        </div>
+
+        <div class="bento-card spotlight-card reveal" style="--d:100ms">
+          <div class="bento-ico">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F5D08A" stroke-width="1.7" stroke-linecap="round"><path d="M4 18v-5M8 18V8M12 18v-8M16 18V5M20 18v-7"/></svg>
+          </div>
+          <h3>DSP-эквалайзер и лимитер</h3>
+          <p>Тонкая настройка Normal и Deep Bass с графиком АЧХ, плавный потолок громкости, смена имени Bluetooth и таймеры автовыключения до 120 мин.</p>
+        </div>
+
+        <div class="bento-card spotlight-card reveal" style="--d:200ms">
+          <div class="bento-ico">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="1.7" stroke-linecap="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          </div>
+          <h3>OTA-обновления и безопасный откат</h3>
+          <p>2-проходный бэкап с SHA-256 (MD25D80 / BY25D80, прошивки v0.28 / v0.34 / v0.36), аппаратная верификация записи, откат в 1 клик и автообновление внутри программы.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Contrasting 2-Column Preview Band -->
+    <section class="preview-band section-seam" id="preview">
+      <div class="container preview-grid">
+        <div class="reveal" style="--d:0ms">
+          <div class="eyebrow">ИНТЕРФЕЙС</div>
+          <h2 class="sec-h2">Взгляните поближе</h2>
+          <div class="v-tabs" id="preview-tabs">
+            <div class="v-tab-indicator" id="v-tab-indicator" aria-hidden="true"></div>
+            <button class="v-tab active" data-img="../images/overview_ru.png" data-cap="Чистый главный экран со статусом ADFU в реальном времени и защитой заводского бэкапа.">
+              <span>Обзор</span><span class="arrow">→</span>
+            </button>
+            <button class="v-tab" data-img="../images/sound_ru.png" data-cap="Мягкие звуки, 8 встроенных тем, тихие проценты заряда и редактор всех 36 слотов.">
+              <span>Звук и темы</span><span class="arrow">→</span>
+            </button>
+            <button class="v-tab" data-img="../images/settings_ru.png" data-cap="Параметрический DSP-эквалайзер (Normal / Deep Bass), лимитер громкости, имя Bluetooth и таймеры.">
+              <span>DSP EQ и лимитер</span><span class="arrow">→</span>
+            </button>
+            <button class="v-tab" data-img="../images/inspector_ru.png" data-cap="Паспорт прошивки, проверка контрольных сумм всех 43 файлов LFI и извлечение 37 клипов.">
+              <span>Инспектор</span><span class="arrow">→</span>
+            </button>
+          </div>
+        </div>
+        <div class="reveal" style="--d:120ms">
+          <div class="stage-wrap spotlight-card" id="stage-wrap">
+            <img id="stage-img" src="../images/overview_ru.png" alt="Интерфейс десктопного приложения MiMute на русском языке" />
+          </div>
+          <div id="stage-caption" class="stage-caption">Чистый главный экран со статусом ADFU в реальном времени и защитой заводского бэкапа.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Strip: FAQ Accordion + Subtle Support Card -->
+    <section class="bottom-sec section-seam" id="faq">
+      <div class="container bottom-grid">
+        <div class="reveal" style="--d:0ms">
+          <div class="eyebrow">FAQ</div>
+          <h2 class="sec-h2">Частые вопросы</h2>
+
+          <div class="faq-item open">
+            <button class="faq-q">
+              <span>Как это работает без разборки колонки?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
+              На выключенной колонке зажмите кнопку «−» и подключите USB-C к Mac или Windows. Чип Actions ATS2819 входит в аппаратный Boot ROM (ADFU 10d6:10d6), после чего MiMute безопасно снимает 2-проходный бэкап и прошивает образ по USB.
+            </div></div></div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q">
+              <span>Можно ли откатиться назад? Насколько безопасна прошивка?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
+              В чип Actions ATS2819 вшит аппаратный загрузчик Boot ROM (32 КБ mask-ROM в кремнии нельзя перезаписать), а MiMute не даёт шить без проверенного 2-проходного бэкапа и не трогает заводскую VRAM. Как при любой записи во флеш-память, важно не отключать кабель USB-C и питание во время прошивки (~10 сек) и использовать только совместимые ревизии MDZ-36-DB.
+            </div></div></div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q">
+              <span>Какие версии прошивок и флеш-памяти поддерживаются?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
+              Проверено на Xiaomi MDZ-36-DB с прошивками v0.28, v0.34 и v0.36 и чипами MD25D80, BY25D80 (и всеми 1 MiB SPI NOR из nor_id.bin). Не используйте MiMute для других моделей вроде MDZ-38-DB.
+            </div></div></div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q">
+              <span>Нужно ли переустанавливать программу при выходе новых версий?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
+              Нет - начиная с v1.1.3 MiMute сама проверяет релизы на GitHub, сверяет SHA256SUMS.txt и обновляется прямо внутри приложения на macOS и Windows.
+            </div></div></div>
+          </div>
+        </div>
+
+        <aside class="support-card spotlight-card reveal" style="--d:140ms" id="community">
+          <div class="support-hdr">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#F5D08A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l2.65 5.36 5.92.86-4.28 4.18 1.01 5.9L12 16.72 6.7 19.5l1.01-5.9-4.28-4.18 5.92-.86L12 3.2z"/></svg>
+            <span>Поддержать проект на GitHub</span>
+          </div>
+          <p>
+            MiMute полностью бесплатна, с открытым исходным кодом (MIT), без рекламы и телеметрии. Ваша звезда на GitHub - лучшая поддержка проекта, она помогает другим владельцам MDZ-36-DB найти утилиту.
+          </p>
+          <div class="support-links">
+            <a href="https://github.com/mikemaz-dev/MiMute" target="_blank" rel="noopener noreferrer" class="support-btn-full">
+              <span>★ Поддержать на GitHub</span>
+              <span class="star-count" data-gh-stars>7</span>
+            </a>
+            <a href="https://4pda.to/forum/index.php?showtopic=1015999" target="_blank" rel="noopener noreferrer" class="support-btn-full">Тема на 4PDA ↗</a>
+          </div>
+          <div class="support-note">
+            Нашли баг или есть идея для новой темы? Пишите в GitHub Issues.
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container foot-row">
+      <div>© 2026-2027 MiMute Open Source Project (MIT). Не связано с Xiaomi. Особая благодарность <strong>alexhr (4PDA)</strong>.</div>
+      <div class="foot-links">
+        <a href="../" hreflang="en" lang="en">English</a>
+        <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer">Релизы</a>
+        <a href="https://github.com/mikemaz-dev/MiMute" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/mikemaz-dev/MiMute/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="https://github.com/mikemaz-dev/MiMute/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Лицензия MIT</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox">
+    <img id="lightbox-img" src="" alt="Увеличенный скриншот" />
+  </div>
+
+  <script src="../app.js" defer></script>
+</body>
+</html>

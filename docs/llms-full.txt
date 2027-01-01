@@ -2,7 +2,8 @@
 
 > Open-source macOS (Apple Silicon) and Windows (x64) desktop studio for Xiaomi Mi Portable Bluetooth Speaker 16W (model `MDZ-36-DB`, SKU `QBH4195GL`, SoC Actions Semiconductor `ATS2819`). Works over standard USB-C without disassembly.
 
-- Website: https://mikemaz-dev.github.io/MiMute/
+- Website (EN): https://mikemaz-dev.github.io/MiMute/
+- Website (RU): https://mikemaz-dev.github.io/MiMute/ru/
 - GitHub Repository: https://github.com/mikemaz-dev/MiMute
 - Latest Releases (macOS `.dmg`/`.zip` + Windows `.exe` + `SHA256SUMS.txt`): https://github.com/mikemaz-dev/MiMute/releases/latest
 - 4PDA Community Thread (RU): https://4pda.to/forum/index.php?showtopic=1015999
@@ -24,7 +25,7 @@ Factory Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB`) units play very l
    - Reads full logical SPI NOR flash twice via hardware XIP cache and compares SHA-256 hashes before saving.
    - Protects original factory stock backup from accidental overwrite if you dump an already-patched speaker.
    - Never writes to factory VRAM (preserves Bluetooth MAC address and calibration).
-   - 32 KiB silicon mask Boot ROM (`ADFU 10d6:10d6`) cannot be overwritten, making flashing 100% reversible.
+   - 32 KiB silicon mask Boot ROM (`ADFU 10d6:10d6`) cannot be overwritten, providing hardware Boot ROM recovery if a write is interrupted (always keep power and USB-C steady during flashing and verify hardware revision compatibility).
 2. **36-Slot `TTS_RC.LIB` Sound Studio & 8 Built-in Themes:**
    - Customize any of the 36 audible slots (Power On, Power Off, Bluetooth, TWS Left/Right, EQ mode announcements, Battery 10%..100%, Digits 0..9, system beeps). Slot 97 (`PID 48`, silence donor) is automatically protected.
    - Modes per slot: Silence, Quieter Stock (attenuated to the live dB slider), Soft Chime (`Soft JBL`, `Warm Drop`, `Gentle Descend`, `BT Tap`), Original Stock, or Custom Audio (WAV, MP3, FLAC, OGG decoded natively via bundled `miniaudio` + `lameenc` without `ffmpeg`).

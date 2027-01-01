@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml"
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://mikemaz-dev.github.io/MiMute/</loc>
-    <lastmod>2026-12-30</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikemaz-dev.github.io/MiMute/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikemaz-dev.github.io/MiMute/ru/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikemaz-dev.github.io/MiMute/" />
     <image:image>
       <image:loc>https://mikemaz-dev.github.io/MiMute/images/hero_speaker.png</image:loc>
       <image:title>Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB)</image:title>
@@ -20,14 +24,35 @@
     </image:image>
   </url>
   <url>
+    <loc>https://mikemaz-dev.github.io/MiMute/ru/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://mikemaz-dev.github.io/MiMute/ru/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://mikemaz-dev.github.io/MiMute/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mikemaz-dev.github.io/MiMute/" />
+    <image:image>
+      <image:loc>https://mikemaz-dev.github.io/MiMute/images/hero_speaker.png</image:loc>
+      <image:title>Колонка Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB)</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mikemaz-dev.github.io/MiMute/images/overview_ru.png</image:loc>
+      <image:title>MiMute v1.2.0 - Главный экран на русском</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://mikemaz-dev.github.io/MiMute/images/settings_ru.png</image:loc>
+      <image:title>MiMute v1.2.0 - DSP-эквалайзер и лимитер громкости</image:title>
+    </image:image>
+  </url>
+  <url>
     <loc>https://mikemaz-dev.github.io/MiMute/llms.txt</loc>
-    <lastmod>2026-12-30</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://mikemaz-dev.github.io/MiMute/llms-full.txt</loc>
-    <lastmod>2026-12-30</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>

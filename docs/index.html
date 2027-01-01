@@ -3,27 +3,36 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MiMute v1.2 - Silence Voice Prompts &amp; Tune Xiaomi 16W Speaker (MDZ-36-DB)</title>
-  <meta name="description" content="Free open-source macOS &amp; Windows desktop studio to silence loud voice prompts, customize all 36 sound slots &amp; 8 themes, tune DSP equalizer &amp; volume limiter, change Bluetooth name, and extend auto power-off up to 120 minutes on Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB) over USB-C without disassembly." />
-  <meta name="keywords" content="Xiaomi Mi Portable Bluetooth Speaker 16W, MDZ-36-DB, QBH4195GL, ATS2819, mute Power On, disable voice prompts, отключить озвучку Xiaomi 16W, DSP equalizer, auto power off timer, firmware mod, ADFU, macOS, Windows, MiMute" />
+  <title>MiMute - Silence &amp; Tune Xiaomi 16W Speaker (MDZ-36-DB)</title>
+  <meta name="description" content="Free macOS &amp; Windows app for Xiaomi 16W (MDZ-36-DB) over USB-C: mute loud voice prompts, 36 sound slots, 8 themes, DSP EQ, limiter, 120-min auto-off." />
+  <meta name="keywords" content="Xiaomi Mi Portable Bluetooth Speaker 16W, MDZ-36-DB, QBH4195GL, ATS2819, mute Power On, disable voice prompts, DSP equalizer, auto power off timer, firmware mod, ADFU, macOS, Windows, MiMute" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="theme-color" content="#09090B" />
+
   <link rel="canonical" href="https://mikemaz-dev.github.io/MiMute/" />
-  <link rel="icon" type="image/png" href="images/logo.png" />
-  <link rel="apple-touch-icon" href="images/logo.png" />
+  <link rel="alternate" hreflang="en" href="https://mikemaz-dev.github.io/MiMute/" />
+  <link rel="alternate" hreflang="ru" href="https://mikemaz-dev.github.io/MiMute/ru/" />
+  <link rel="alternate" hreflang="x-default" href="https://mikemaz-dev.github.io/MiMute/" />
+
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="48x48" href="images/favicon-48.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="images/favicon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png" />
   <link rel="manifest" href="site.webmanifest" />
   <link rel="alternate" type="text/plain" href="llms.txt" title="LLMs.txt Summary" />
   <link rel="alternate" type="text/plain" href="llms-full.txt" title="LLMs-full.txt Documentation" />
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="MiMute" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ru_RU" />
   <meta property="og:url" content="https://mikemaz-dev.github.io/MiMute/" />
-  <meta property="og:title" content="MiMute v1.2 - Quiet Firmware &amp; DSP Studio for Xiaomi 16W Speaker (MDZ-36-DB)" />
-  <meta property="og:description" content="36-slot sound studio, 8 voice/sound themes, parametric DSP equalizer, max-volume limiter, Bluetooth rename, and 120-min auto-off over USB-C. Native macOS &amp; Windows app." />
+  <meta property="og:title" content="MiMute - Silence &amp; Tune Xiaomi 16W Speaker (MDZ-36-DB)" />
+  <meta property="og:description" content="Free macOS &amp; Windows app for Xiaomi 16W (MDZ-36-DB) over USB-C: mute loud voice prompts, 36 sound slots, 8 themes, DSP EQ, limiter, 120-min auto-off." />
   <meta property="og:image" content="https://mikemaz-dev.github.io/MiMute/images/overview.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="MiMute v1.2 - Firmware &amp; DSP Studio for Xiaomi MDZ-36-DB" />
-  <meta name="twitter:description" content="Silence loud voice prompts, tune DSP EQ, and customize your Xiaomi Mi Portable BT Speaker 16W over USB-C without disassembly." />
+  <meta name="twitter:title" content="MiMute - Silence &amp; Tune Xiaomi 16W Speaker (MDZ-36-DB)" />
+  <meta name="twitter:description" content="Mute loud voice prompts, customize 36 sounds, tune DSP EQ, and extend auto-off on Xiaomi 16W (MDZ-36-DB) over USB-C without disassembly." />
   <meta name="twitter:image" content="https://mikemaz-dev.github.io/MiMute/images/overview.png" />
 
   <script type="application/ld+json">
@@ -31,11 +40,20 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "WebSite",
+        "@id": "https://mikemaz-dev.github.io/MiMute/#website",
+        "name": "MiMute",
+        "alternateName": ["MiMute App", "MiMute Studio"],
+        "url": "https://mikemaz-dev.github.io/MiMute/",
+        "inLanguage": ["en", "ru"]
+      },
+      {
         "@type": "SoftwareApplication",
         "name": "MiMute",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "macOS (Apple Silicon), Windows 10/11 (x64)",
         "softwareVersion": "1.2.0",
+        "inLanguage": "en",
         "license": "https://opensource.org/licenses/MIT",
         "url": "https://mikemaz-dev.github.io/MiMute/",
         "downloadUrl": "https://github.com/mikemaz-dev/MiMute/releases/latest",
@@ -48,6 +66,7 @@
       },
       {
         "@type": "FAQPage",
+        "inLanguage": "en",
         "mainEntity": [
           {
             "@type": "Question",
@@ -59,10 +78,10 @@
           },
           {
             "@type": "Question",
-            "name": "Is firmware flashing reversible? Can MiMute brick my Xiaomi 16W speaker?",
+            "name": "Can I restore stock firmware? What about flashing safety?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Flashing is 100% reversible. The 32 KiB Boot ROM is mask-ROM in silicon and cannot be overwritten. MiMute locks flashing until a verified 2-pass stock backup is saved, never touches factory VRAM, and includes a 1-click Recovery tab."
+              "text": "The Actions ATS2819 includes a 32 KiB silicon mask Boot ROM for hardware Boot ROM recovery, and MiMute locks flashing until a verified 2-pass stock backup is saved and never touches factory VRAM. As with any low-level flash write, keep the USB-C connection and power steady during the ~10 s write and only flash supported MDZ-36-DB hardware revisions."
             }
           },
           {
@@ -79,955 +98,7 @@
   }
   </script>
 
-  <style>
-    :root {
-      --bg: #09090B;
-      --bg-band: #0E0E13;
-      --surface: #111116;
-      --surface-2: #16161D;
-      --border: #1F1F28;
-      --border-hi: #303040;
-      --text: #FAFAFA;
-      --muted: #A1A1AA;
-      --dim: #71717A;
-      --gold: #F5D08A;
-      --purple: #A855F7;
-      --lavender: #C4B5FD;
-      --emerald: #34D399;
-      --radius: 14px;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    a:focus, button:focus { outline: none; }
-    a:focus-visible, button:focus-visible {
-      outline: none;
-      box-shadow: 0 0 0 2px #09090B, 0 0 0 3.5px rgba(196, 181, 253, 0.52);
-    }
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", sans-serif;
-      line-height: 1.58;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-
-    a { color: inherit; text-decoration: none; }
-    code {
-      font-family: "SF Mono", "Menlo", "Consolas", monospace;
-      font-size: 0.87em;
-      background: #171720;
-      border: 1px solid #262634;
-      padding: 1px 6px;
-      border-radius: 6px;
-      color: #D8B4FE;
-    }
-
-    /* Ambient Nordic Night backdrop */
-    .ambient {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: -2;
-      background:
-        radial-gradient(52% 38% at 72% 18%, rgba(245, 208, 138, 0.08), transparent 68%),
-        radial-gradient(48% 36% at 24% 8%, rgba(168, 85, 247, 0.10), transparent 72%);
-    }
-    #snow-canvas {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 40;
-      opacity: 0.85;
-      transition: opacity 0.3s ease;
-    }
-    body.no-winter #snow-canvas,
-    body.no-winter .garland-wrap { opacity: 0; pointer-events: none; }
-
-    .container {
-      width: 100%;
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    /* Sticky Navbar + Top Micro-Garland */
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      background: rgba(9, 9, 11, 0.82);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    }
-    .scroll-progress {
-      position: absolute;
-      left: 0;
-      bottom: -1px;
-      height: 2px;
-      width: 100%;
-      transform-origin: left center;
-      transform: scaleX(0);
-      background: linear-gradient(90deg, rgba(168, 85, 247, 0.35), #C4B5FD 55%, #F5D08A 100%);
-      box-shadow: 0 0 12px rgba(196, 181, 253, 0.55);
-      pointer-events: none;
-      will-change: transform;
-    }
-    .garland-wrap {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 58px;
-      overflow: visible;
-      pointer-events: none;
-      z-index: 60;
-      transition: opacity 0.35s ease;
-    }
-    #garland-canvas {
-      width: 100%;
-      height: 58px;
-      display: block;
-      pointer-events: none;
-    }
-
-    .nav {
-      height: 64px;
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      gap: 16px;
-    }
-    .brand {
-      justify-self: start;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 600;
-      font-size: 15.5px;
-      letter-spacing: -0.2px;
-      border-radius: 8px;
-      padding: 3px 6px 3px 3px;
-    }
-    .brand img { width: 28px; height: 28px; border-radius: 7px; }
-    .ver-tag {
-      font-family: "SF Mono", "Menlo", monospace;
-      font-size: 10.5px;
-      font-weight: 600;
-      color: var(--gold);
-      background: rgba(245, 208, 138, 0.10);
-      border: 1px solid rgba(245, 208, 138, 0.28);
-      padding: 1px 7px;
-      border-radius: 6px;
-    }
-    .nav-links {
-      justify-self: center;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 13.5px;
-      color: var(--muted);
-    }
-    /* Fixed link slot widths keep every header item rock-steady across RU/EN switches */
-    .nav-links a {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 6px 0;
-      border-radius: 8px;
-      white-space: nowrap;
-      transition: color 0.24s ease;
-    }
-    .nav-links a:nth-child(1) { width: 108px; }
-    .nav-links a:nth-child(2) { width: 96px; }
-    .nav-links a:nth-child(3) { width: 78px; }
-    .nav-links a:nth-child(4) { width: 98px; }
-    .nav-links a::after {
-      content: "";
-      position: absolute;
-      left: 50%;
-      bottom: 0;
-      width: 18px;
-      height: 2px;
-      border-radius: 99px;
-      background: linear-gradient(90deg, var(--purple), var(--gold));
-      transform: translateX(-50%) scaleX(0);
-      opacity: 0;
-      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease;
-    }
-    .nav-links a:hover,
-    .nav-links a.active { color: var(--text); }
-    .nav-links a.active::after {
-      transform: translateX(-50%) scaleX(1);
-      opacity: 1;
-    }
-    .nav-actions {
-      justify-self: end;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      border-radius: 10px;
-      font-size: 13.5px;
-      font-weight: 600;
-      padding: 10px 18px;
-      cursor: pointer;
-      transition: background 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), color 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-      border: 1px solid transparent;
-      white-space: nowrap;
-    }
-    .btn-primary {
-      background: #F4F4F5;
-      color: #09090B;
-      border-color: #F4F4F5;
-    }
-    .btn-primary:hover { background: #FFFFFF; box-shadow: 0 0 24px rgba(255, 255, 255, 0.16); }
-    .btn-secondary {
-      background: #15151C;
-      color: #E4E4E7;
-      border-color: #272734;
-    }
-    .btn-secondary:hover { background: #1D1D27; border-color: #3A3A4C; color: #FFFFFF; }
-    .btn-support {
-      background: #14141A;
-      color: #D4D4D8;
-      border-color: #242430;
-      height: 34px;
-      width: 234px;
-      padding: 0 12px;
-      font-size: 12.5px;
-      font-weight: 500;
-      border-radius: 8px;
-    }
-    .btn-support:hover {
-      background: #1B1B24;
-      color: var(--gold);
-      border-color: rgba(245, 208, 138, 0.42);
-      box-shadow: 0 0 18px rgba(245, 208, 138, 0.10);
-    }
-    .star-count {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 6px;
-      margin-left: 2px;
-      border-radius: 6px;
-      background: rgba(245, 208, 138, 0.10);
-      border: 1px solid rgba(245, 208, 138, 0.24);
-      color: var(--gold);
-      font-family: "SF Mono", "Menlo", monospace;
-      font-size: 11px;
-      font-weight: 600;
-      line-height: 1.3;
-    }
-    .btn-icon {
-      background: #14141A;
-      color: var(--muted);
-      border: 1px solid #242430;
-      border-radius: 8px;
-      width: 40px;
-      height: 34px;
-      padding: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.24s ease, color 0.24s ease, border-color 0.24s ease;
-    }
-    .btn-icon:hover { color: #FAFAFA; border-color: #363646; background: #1B1B24; }
-
-    /* Asymmetric 2-Column Hero (Concept C) */
-    .hero {
-      padding: 60px 0 54px;
-    }
-    .hero-grid {
-      display: grid;
-      grid-template-columns: 0.94fr 1.12fr;
-      gap: 32px;
-      align-items: center;
-    }
-    .holiday-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--gold);
-      background: rgba(245, 208, 138, 0.08);
-      border: 1px solid rgba(245, 208, 138, 0.28);
-      padding: 5px 13px;
-      border-radius: 999px;
-      margin-bottom: 20px;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-    .holiday-pill:hover {
-      background: rgba(245, 208, 138, 0.14);
-      border-color: rgba(245, 208, 138, 0.48);
-    }
-    .hero h1 {
-      font-size: clamp(36px, 4.8vw, 54px);
-      font-weight: 650;
-      letter-spacing: -1.5px;
-      line-height: 1.07;
-      margin-bottom: 18px;
-      background: linear-gradient(180deg, #FFFFFF 0%, #C4C4CE 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .hero p.lead {
-      font-size: 16px;
-      color: var(--muted);
-      max-width: 490px;
-      margin-bottom: 26px;
-    }
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 20px;
-    }
-
-    /* Inline Hero Live Audio Preview Bar */
-    .audio-bar {
-      background: rgba(17, 17, 23, 0.92);
-      border: 1px solid var(--border);
-      border-radius: 13px;
-      padding: 13px 15px;
-      max-width: 470px;
-      transition: border-color 0.2s ease;
-    }
-    .audio-bar.playing {
-      border-color: rgba(196, 181, 253, 0.45);
-      box-shadow: 0 0 28px rgba(168, 85, 247, 0.10);
-    }
-    .audio-bar-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 9px;
-      font-size: 11px;
-      color: var(--dim);
-      letter-spacing: 0.3px;
-    }
-    .audio-bar-top .db-pill {
-      font-family: "SF Mono", "Menlo", monospace;
-      color: var(--lavender);
-      background: rgba(168, 85, 247, 0.12);
-      border: 1px solid rgba(196, 181, 253, 0.24);
-      padding: 1px 7px;
-      border-radius: 6px;
-      font-size: 10.5px;
-    }
-    .audio-bar-main {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .play-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 1px solid #2E2E3E;
-      background: #1B1B24;
-      color: #FAFAFA;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background 0.24s ease, border-color 0.24s ease, transform 0.2s ease;
-    }
-    .play-btn svg {
-      width: 13px;
-      height: 13px;
-      display: block;
-    }
-    .play-btn:hover { background: #262634; border-color: var(--lavender); }
-    .audio-select-row {
-      display: flex;
-      gap: 5px;
-      flex-wrap: wrap;
-      margin-top: 9px;
-    }
-    .clip-chip {
-      background: #15151C;
-      color: var(--muted);
-      border: 1px solid #23232F;
-      border-radius: 7px;
-      padding: 3px 9px;
-      font-size: 11px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .clip-chip:hover { color: #FAFAFA; border-color: #363648; }
-    .clip-chip.active {
-      background: rgba(168, 85, 247, 0.15);
-      color: #E9D5FF;
-      border-color: rgba(196, 181, 253, 0.38);
-    }
-    .wave {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      height: 28px;
-      margin-left: auto;
-    }
-    .wave span {
-      width: 3px;
-      border-radius: 99px;
-      background: linear-gradient(180deg, var(--gold), var(--purple));
-      opacity: 0.45;
-      transition: opacity 0.2s ease, transform 0.2s ease;
-    }
-    .audio-bar.playing .wave span {
-      opacity: 0.95;
-      animation: wavePulse 0.75s ease-in-out infinite alternate;
-    }
-    @keyframes wavePulse {
-      from { transform: scaleY(0.45); }
-      to { transform: scaleY(1.15); }
-    }
-
-    /* Right Hero Visual - Real MDZ-36-DB optically centered over HUD pill */
-    .hero-visual {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      overflow: visible;
-      perspective: 1100px;
-    }
-    .speaker-frame {
-      position: relative;
-      width: 100%;
-      max-width: 560px;
-      padding: 30px 0 28px;
-      border-radius: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transform-style: preserve-3d;
-      will-change: transform;
-      background:
-        radial-gradient(ellipse 68% 58% at var(--gx, 50%) var(--gy, 50%), rgba(168, 85, 247, 0.20), transparent 70%),
-        radial-gradient(ellipse 52% 44% at calc(var(--gx, 50%) + 6%) calc(var(--gy, 50%) - 10%), rgba(245, 208, 138, 0.15), transparent 64%);
-      transition: filter 0.6s ease;
-    }
-    .speaker-frame::after {
-      content: "";
-      position: absolute;
-      bottom: 16px;
-      left: 16%;
-      right: 16%;
-      height: 24px;
-      border-radius: 50%;
-      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.85) 0%, transparent 72%);
-      filter: blur(10px);
-      pointer-events: none;
-    }
-    /* Audio-reactive acoustic pulse rings behind the speaker */
-    .acoustic-rings {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-      z-index: 0;
-    }
-    .acoustic-ring {
-      position: absolute;
-      width: 230px;
-      height: 144px;
-      border-radius: 50%;
-      border: 1px solid rgba(196, 181, 253, 0.0);
-      opacity: 0;
-      transform: scale(0.74);
-      transition: opacity 0.45s ease;
-    }
-    .hero-visual.audio-playing .acoustic-ring {
-      border-color: rgba(245, 208, 138, 0.30);
-      box-shadow: 0 0 18px rgba(245, 208, 138, 0.14), inset 0 0 14px rgba(245, 208, 138, 0.08);
-      animation: acousticWave 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-    }
-    .hero-visual.audio-playing .acoustic-ring:nth-child(2) {
-      border-color: rgba(196, 181, 253, 0.28);
-      box-shadow: 0 0 18px rgba(196, 181, 253, 0.14), inset 0 0 14px rgba(196, 181, 253, 0.08);
-      animation-delay: 0.72s;
-    }
-    .hero-visual.audio-playing .acoustic-ring:nth-child(3) {
-      border-color: rgba(52, 211, 153, 0.20);
-      box-shadow: 0 0 16px rgba(52, 211, 153, 0.10), inset 0 0 12px rgba(52, 211, 153, 0.06);
-      animation-delay: 1.44s;
-    }
-    @keyframes acousticWave {
-      0% { transform: scale(0.74); opacity: 0; }
-      20% { opacity: 0.78; }
-      72% { opacity: 0.24; }
-      100% { transform: scale(1.62); opacity: 0; }
-    }
-    .speaker-frame img {
-      position: relative;
-      z-index: 1;
-      width: 92%;
-      max-width: 510px;
-      height: auto;
-      display: block;
-      /* Optical balance: speaker body spans left ~70% of image, lanyard extends right ~30% */
-      margin-left: 12%;
-      filter: drop-shadow(0 24px 36px rgba(0, 0, 0, 0.78));
-      animation: speakerFloat 9s ease-in-out infinite;
-    }
-    @keyframes speakerFloat {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-6px); }
-    }
-
-    /* Interactive cursor spotlight overlay for cards & stage */
-    .spotlight-card {
-      position: relative;
-      overflow: hidden;
-    }
-    .spotlight-card::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      opacity: 0;
-      background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(196, 181, 253, 0.12), rgba(245, 208, 138, 0.05) 38%, transparent 70%);
-      transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-      z-index: 0;
-    }
-    .spotlight-card:hover::before { opacity: 1; }
-    .spotlight-card > * { position: relative; z-index: 1; }
-
-    /* Cinematic section & element reveal transitions */
-    .reveal {
-      opacity: 0;
-      transform: translateY(28px) scale(0.98);
-      filter: blur(7px);
-      transition:
-        opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms),
-        transform 0.9s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms),
-        filter 0.85s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms);
-      will-change: opacity, transform, filter;
-    }
-    .reveal.in-view {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-      filter: blur(0);
-    }
-
-    /* Hero entrance choreography */
-    .hero-anim {
-      opacity: 0;
-      transform: translateY(18px);
-      filter: blur(5px);
-      animation: heroIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) forwards;
-    }
-    @keyframes heroIn {
-      to {
-        opacity: 1;
-        transform: translateY(0);
-        filter: blur(0);
-      }
-    }
-
-    /* Subtle animated top seam shimmer when a section enters view */
-    .section-seam {
-      position: relative;
-    }
-    .section-seam::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 50%;
-      width: min(760px, 84%);
-      height: 1px;
-      transform: translateX(-50%) scaleX(0.12);
-      opacity: 0;
-      background: linear-gradient(90deg, transparent, rgba(196, 181, 253, 0.55) 35%, rgba(245, 208, 138, 0.55) 65%, transparent);
-      transition: transform 1.1s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.8s ease;
-      pointer-events: none;
-    }
-    .section-seam.in-view::before {
-      transform: translateX(-50%) scaleX(1);
-      opacity: 1;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .speaker-frame img,
-      .hero-visual.audio-playing .acoustic-ring,
-      .hero-anim { animation: none !important; opacity: 1 !important; transform: none !important; filter: none !important; }
-      .reveal { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; }
-    }
-    .hud-pill {
-      margin-top: 2px;
-      position: relative;
-      z-index: 2;
-      display: inline-flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      gap: 12px;
-      background: rgba(16, 16, 22, 0.88);
-      backdrop-filter: blur(12px);
-      border: 1px solid #282836;
-      border-radius: 999px;
-      padding: 7px 16px;
-      font-size: 12px;
-      color: var(--muted);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    }
-    .hud-pill strong { color: #FAFAFA; font-weight: 600; }
-    .hud-dot {
-      width: 6px; height: 6px; border-radius: 50%;
-      background: var(--gold);
-      box-shadow: 0 0 8px rgba(245, 208, 138, 0.75);
-    }
-
-    /* 3-Column Bento Feature Strip */
-    .features-sec { padding: 28px 0 64px; }
-    .bento-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-    }
-    .bento-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 24px;
-      transition: border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .bento-card:hover {
-      background: #14141B;
-      border-color: var(--border-hi);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-    }
-    .bento-ico {
-      width: 40px; height: 40px;
-      border-radius: 10px;
-      background: #181822;
-      border: 1px solid #272736;
-      display: grid; place-items: center;
-      margin-bottom: 16px;
-      color: #E4E4E7;
-    }
-    .bento-card h3 {
-      font-size: 16px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      letter-spacing: -0.2px;
-    }
-    .bento-card p {
-      font-size: 13.5px;
-      color: var(--muted);
-      line-height: 1.55;
-    }
-
-    /* Full-Width "Take a look" 2-Column Preview Band */
-    .preview-band {
-      background: var(--bg-band);
-      border-top: 1px solid #1A1A23;
-      border-bottom: 1px solid #1A1A23;
-      padding: 68px 0;
-    }
-    .preview-grid {
-      display: grid;
-      grid-template-columns: 280px 1fr;
-      gap: 32px;
-      align-items: start;
-    }
-    .eyebrow {
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 1.1px;
-      text-transform: uppercase;
-      color: var(--dim);
-      margin-bottom: 6px;
-    }
-    .sec-h2 {
-      font-size: clamp(26px, 3.2vw, 34px);
-      font-weight: 650;
-      letter-spacing: -0.8px;
-      margin-bottom: 20px;
-    }
-    .v-tabs {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .v-tab-indicator {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 48px;
-      border-radius: 11px;
-      background: #F4F4F5;
-      box-shadow: 0 8px 24px rgba(255, 255, 255, 0.12);
-      pointer-events: none;
-      z-index: 0;
-      transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), height 0.3s ease;
-      will-change: transform;
-    }
-    .v-tab {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      width: 100%;
-      background: rgba(19, 19, 25, 0.72);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 13px 15px;
-      font-size: 13.5px;
-      font-weight: 500;
-      cursor: pointer;
-      text-align: left;
-      transition: background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1), color 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .v-tab:hover { background: rgba(24, 24, 34, 0.9); color: #FAFAFA; border-color: #2E2E3E; }
-    .v-tab.active {
-      background: transparent;
-      color: #09090B;
-      border-color: transparent;
-    }
-    .v-tab.active:hover { background: transparent; color: #09090B; border-color: transparent; }
-    .v-tab .arrow {
-      opacity: 0;
-      transform: translateX(-4px);
-      transition: opacity 0.26s ease, transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .v-tab.active .arrow { opacity: 1; transform: translateX(0); }
-
-    .stage-wrap {
-      background: #0B0B0F;
-      border: 1px solid #242432;
-      border-radius: 16px;
-      padding: 10px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-      transform-style: preserve-3d;
-      will-change: transform;
-      transition: border-color 0.35s ease, box-shadow 0.4s ease;
-    }
-    .stage-wrap:hover {
-      border-color: rgba(196, 181, 253, 0.28);
-      box-shadow: 0 30px 76px rgba(0, 0, 0, 0.65), 0 0 38px rgba(168, 85, 247, 0.08);
-    }
-    .stage-wrap img {
-      width: 100%;
-      height: auto;
-      display: block;
-      border-radius: 10px;
-      cursor: zoom-in;
-      transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1), transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), filter 0.32s ease;
-    }
-    .stage-wrap img.switching {
-      opacity: 0.16;
-      transform: scale(0.986);
-      filter: blur(4px);
-    }
-    .stage-caption {
-      font-size: 12.5px;
-      color: var(--dim);
-      margin-top: 10px;
-      text-align: center;
-      transition: opacity 0.28s ease;
-    }
-
-    /* Bottom FAQ + Subtle Monochrome Support Card */
-    .bottom-sec { padding: 68px 0 56px; }
-    .bottom-grid {
-      display: grid;
-      grid-template-columns: 1.35fr 0.65fr;
-      gap: 36px;
-      align-items: start;
-    }
-    .faq-item {
-      border-bottom: 1px solid #1C1C25;
-      padding: 16px 0;
-    }
-    .faq-item:first-child { padding-top: 0; }
-    .faq-q {
-      width: 100%;
-      background: none;
-      border: none;
-      border-radius: 8px;
-      color: #FAFAFA;
-      font-size: 15px;
-      font-weight: 600;
-      text-align: left;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 6px 4px;
-    }
-    .faq-plus {
-      width: 24px; height: 24px;
-      border-radius: 50%;
-      background: #16161E;
-      border: 1px solid #282836;
-      color: var(--muted);
-      display: grid; place-items: center;
-      font-size: 15px;
-      line-height: 1;
-      flex-shrink: 0;
-      transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease, transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .faq-item.open .faq-plus {
-      background: rgba(168, 85, 247, 0.18);
-      border-color: rgba(196, 181, 253, 0.42);
-      color: #E9D5FF;
-      transform: rotate(45deg);
-    }
-    .faq-a-wrap {
-      display: grid;
-      grid-template-rows: 0fr;
-      opacity: 0;
-      transition: grid-template-rows 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease;
-    }
-    .faq-item.open .faq-a-wrap {
-      grid-template-rows: 1fr;
-      opacity: 1;
-    }
-    .faq-a {
-      overflow: hidden;
-      font-size: 13.5px;
-      color: var(--muted);
-      line-height: 1.6;
-    }
-    .faq-a-inner {
-      padding-top: 8px;
-    }
-
-    /* Support Card (#support) */
-    .support-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 15px;
-      padding: 22px;
-      position: sticky;
-      top: 84px;
-    }
-    .support-card:target {
-      border-color: rgba(245, 208, 138, 0.55);
-      box-shadow: 0 0 32px rgba(245, 208, 138, 0.08);
-    }
-    .support-hdr {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 15px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      color: #F4F4F5;
-    }
-    .support-card p {
-      font-size: 13px;
-      color: var(--muted);
-      margin-bottom: 16px;
-      line-height: 1.55;
-    }
-    .support-links {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .support-btn-full {
-      width: 100%;
-      justify-content: center;
-      padding: 9px 14px;
-      border-radius: 9px;
-      font-size: 13px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: #1A1A23;
-      color: #E4E4E7;
-      border: 1px solid #2A2A38;
-      transition: all 0.15s ease;
-    }
-    .support-btn-full:hover {
-      background: #22222E;
-      border-color: rgba(245, 208, 138, 0.42);
-      color: var(--gold);
-    }
-    .support-note {
-      margin-top: 12px;
-      font-size: 11.5px;
-      color: var(--dim);
-    }
-
-    /* Footer */
-    footer {
-      border-top: 1px solid #181820;
-      padding: 28px 0 36px;
-      font-size: 12.5px;
-      color: var(--dim);
-    }
-    .foot-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
-    .foot-links { display: flex; gap: 14px; flex-wrap: wrap; }
-    .foot-links a { border-radius: 6px; padding: 2px 5px; transition: color 0.2s ease; }
-    .foot-links a:hover { color: #FAFAFA; }
-
-    /* Lightbox */
-    .lightbox {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(5, 5, 8, 0.88);
-      backdrop-filter: blur(8px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      cursor: zoom-out;
-    }
-    .lightbox.open { display: flex; }
-    .lightbox img {
-      max-width: 94vw;
-      max-height: 90vh;
-      border-radius: 14px;
-      border: 1px solid #2C2C3B;
-      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7);
-    }
-
-    @media (max-width: 920px) {
-      .hero-grid, .preview-grid, .bottom-grid { grid-template-columns: 1fr; }
-      .bento-3 { grid-template-columns: 1fr; }
-      .nav { display: flex; justify-content: space-between; }
-      .nav-links { display: none; }
-      .btn-support { width: auto; }
-      .hero { padding: 40px 0 36px; }
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="ambient"></div>
@@ -1043,18 +114,18 @@
         <span>MiMute</span>
         <span class="ver-tag">v1.2</span>
       </a>
-      <nav class="nav-links">
-        <a href="#features" data-section="features" data-i18n="nav_features">Features</a>
-        <a href="#preview" data-section="preview" data-i18n="nav_preview">Preview</a>
-        <a href="#faq" data-section="faq" data-i18n="nav_faq">FAQ</a>
-        <a href="#community" data-section="community" data-i18n="nav_star">Community</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#features" data-section="features">Features</a>
+        <a href="#preview" data-section="preview">Preview</a>
+        <a href="#faq" data-section="faq">FAQ</a>
+        <a href="#community" data-section="community">Community</a>
       </nav>
       <div class="nav-actions">
-        <button id="btn-lang" class="btn-icon" aria-label="Switch language">RU</button>
+        <a href="ru/" class="btn-icon" hreflang="ru" lang="ru" aria-label="Русская версия">RU</a>
         <a href="https://github.com/mikemaz-dev/MiMute" target="_blank" rel="noopener noreferrer" class="btn btn-support">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5D08A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l2.65 5.36 5.92.86-4.28 4.18 1.01 5.9L12 16.72 6.7 19.5l1.01-5.9-4.28-4.18 5.92-.86L12 3.2z"/></svg>
-          <span data-i18n="nav_star_btn">Support on GitHub</span>
-          <span class="star-count" data-gh-stars>5</span>
+          <span>Support on GitHub</span>
+          <span class="star-count" data-gh-stars>7</span>
         </a>
       </div>
     </div>
@@ -1068,21 +139,21 @@
         <div>
           <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="holiday-pill hero-anim" style="--d:40ms">
             <span>❄</span>
-            <span data-i18n="hero_pill">v1.2.0 Holiday Release →</span>
+            <span>v1.2.0 Holiday Release →</span>
           </a>
-          <h1 class="hero-anim" style="--d:110ms" data-i18n="hero_h1">Silence the shouts.<br/>Keep the sound.</h1>
-          <p class="lead hero-anim" style="--d:180ms" data-i18n="hero_lead">
+          <h1 class="hero-anim" style="--d:110ms">Silence the shouts.<br/>Keep the sound.</h1>
+          <p class="lead hero-anim" style="--d:180ms">
             Tune your Xiaomi MDZ-36-DB (16W) over USB-C without disassembly. Customize all 36 sound slots, apply 8 voice themes, shape DSP EQ, and extend auto-off to 120 minutes.
           </p>
           <div class="cta-row hero-anim" style="--d:240ms">
-            <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary" data-i18n="cta_mac">Download for macOS</a>
-            <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="cta_win">Windows .exe</a>
+            <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Download for macOS</a>
+            <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Windows .exe</a>
           </div>
 
           <!-- Inline Live Audio Preview -->
           <div class="audio-bar spotlight-card hero-anim" style="--d:310ms" id="audio-bar">
             <div class="audio-bar-top">
-              <span data-i18n="audio_lbl">Live Audio Preview</span>
+              <span>Live Audio Preview</span>
               <span class="db-pill">-21 dB</span>
             </div>
             <div class="audio-bar-main">
@@ -1137,24 +208,24 @@
           <div class="bento-ico">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="1.7" stroke-linecap="round"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.4"/><circle cx="17.5" cy="16" r="2.4"/></svg>
           </div>
-          <h3 data-i18n="f1_title">36-Slot Sound Studio &amp; Themes</h3>
-          <p data-i18n="f1_desc">Replace any of the 36 TTS_RC.LIB slots (Power On, TWS Left/Right, EQ, battery %) with silence, quieter stock prompts, 8 built-in themes, or custom ZIP packs.</p>
+          <h3>36-Slot Sound Studio &amp; Themes</h3>
+          <p>Replace any of the 36 TTS_RC.LIB slots (Power On, TWS Left/Right, EQ, battery %) with silence, quieter stock prompts, 8 built-in themes, or custom ZIP packs.</p>
         </div>
 
         <div class="bento-card spotlight-card reveal" style="--d:100ms">
           <div class="bento-ico">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F5D08A" stroke-width="1.7" stroke-linecap="round"><path d="M4 18v-5M8 18V8M12 18v-8M16 18V5M20 18v-7"/></svg>
           </div>
-          <h3 data-i18n="f2_title">DSP Equalizer &amp; Volume Limiter</h3>
-          <p data-i18n="f2_desc">Shape Normal and Deep Bass modes with live curve previews and safe gain-only bands, cap max volume cleanly, rename Bluetooth, and extend auto-off to 120 min.</p>
+          <h3>DSP Equalizer &amp; Volume Limiter</h3>
+          <p>Shape Normal and Deep Bass modes with live curve previews and safe gain-only bands, cap max volume cleanly, rename Bluetooth, and extend auto-off to 120 min.</p>
         </div>
 
         <div class="bento-card spotlight-card reveal" style="--d:200ms">
           <div class="bento-ico">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="1.7" stroke-linecap="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
           </div>
-          <h3 data-i18n="f3_title">OTA Auto-Updates &amp; Safe Recovery</h3>
-          <p data-i18n="f3_desc">Verified 2-pass stock backup (MD25D80 / BY25D80, FW v0.28 / v0.34 / v0.36), hardware-cache flash verification, 1-click Recovery, and SHA-256 in-app updates.</p>
+          <h3>OTA Auto-Updates &amp; Safe Recovery</h3>
+          <p>Verified 2-pass stock backup (MD25D80 / BY25D80, FW v0.28 / v0.34 / v0.36), hardware-cache flash verification, 1-click Recovery, and SHA-256 in-app updates.</p>
         </div>
       </div>
     </section>
@@ -1163,21 +234,21 @@
     <section class="preview-band section-seam" id="preview">
       <div class="container preview-grid">
         <div class="reveal" style="--d:0ms">
-          <div class="eyebrow" data-i18n="prev_eyebrow">PREVIEW</div>
-          <h2 class="sec-h2" data-i18n="prev_title">Take a look</h2>
+          <div class="eyebrow">PREVIEW</div>
+          <h2 class="sec-h2">Take a look</h2>
           <div class="v-tabs" id="preview-tabs">
             <div class="v-tab-indicator" id="v-tab-indicator" aria-hidden="true"></div>
-            <button class="v-tab active" data-img-en="images/overview.png" data-img-ru="images/overview_ru.png" data-cap-en="Clean workspace dashboard with real-time ADFU status and stock backup protection." data-cap-ru="Чистый главный экран со статусом ADFU в реальном времени и защитой заводского бэкапа.">
-              <span data-i18n="tab_overview">Overview</span><span class="arrow">→</span>
+            <button class="v-tab active" data-img="images/overview.png" data-cap="Clean workspace dashboard with real-time ADFU status and stock backup protection.">
+              <span>Overview</span><span class="arrow">→</span>
             </button>
-            <button class="v-tab" data-img-en="images/sound.png" data-img-ru="images/sound_ru.png" data-cap-en="Per-event chimes, 8 built-in voice &amp; sound themes, quieter stock battery %, and all 36 slots." data-cap-ru="Мягкие звуки, 8 встроенных тем, тихие проценты заряда и редактор всех 36 слотов.">
-              <span data-i18n="tab_sound">Sound &amp; Themes</span><span class="arrow">→</span>
+            <button class="v-tab" data-img="images/sound.png" data-cap="Per-event chimes, 8 built-in voice &amp; sound themes, quieter stock battery %, and all 36 slots.">
+              <span>Sound &amp; Themes</span><span class="arrow">→</span>
             </button>
-            <button class="v-tab" data-img-en="images/settings.png" data-img-ru="images/settings_ru.png" data-cap-en="Parametric DSP equalizer (Normal / Deep Bass), max-volume ceiling limiter, BT name, and timers." data-cap-ru="Параметрический DSP-эквалайзер (Normal / Deep Bass), лимитер громкости, имя Bluetooth и таймеры.">
-              <span data-i18n="tab_eq">DSP EQ &amp; Limiter</span><span class="arrow">→</span>
+            <button class="v-tab" data-img="images/settings.png" data-cap="Parametric DSP equalizer (Normal / Deep Bass), max-volume ceiling limiter, BT name, and timers.">
+              <span>DSP EQ &amp; Limiter</span><span class="arrow">→</span>
             </button>
-            <button class="v-tab" data-img-en="images/inspector.png" data-img-ru="images/inspector_ru.png" data-cap-en="Firmware passport, checksum validation for all 43 LFI files, and 1-click 37-clip extractor." data-cap-ru="Паспорт прошивки, проверка контрольных сумм всех 43 файлов LFI и извлечение 37 клипов.">
-              <span data-i18n="tab_inspector">Inspector</span><span class="arrow">→</span>
+            <button class="v-tab" data-img="images/inspector.png" data-cap="Firmware passport, checksum validation for all 43 LFI files, and 1-click 37-clip extractor.">
+              <span>Inspector</span><span class="arrow">→</span>
             </button>
           </div>
         </div>
@@ -1195,44 +266,44 @@
       <div class="container bottom-grid">
         <div class="reveal" style="--d:0ms">
           <div class="eyebrow">FAQ</div>
-          <h2 class="sec-h2" data-i18n="faq_title">Questions &amp; answers</h2>
+          <h2 class="sec-h2">Questions &amp; answers</h2>
 
           <div class="faq-item open">
             <button class="faq-q">
-              <span data-i18n="q1">How does it work without disassembly?</span>
+              <span>How does it work without disassembly?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner" data-i18n="a1">
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
               Hold Volume Down (−) on the powered-off speaker while plugging USB-C into your Mac or Windows PC. The Actions ATS2819 chip enters its built-in silicon Boot ROM (ADFU 10d6:10d6), allowing MiMute to read a 2-pass backup and flash verified images safely over USB.
             </div></div></div>
           </div>
 
           <div class="faq-item">
             <button class="faq-q">
-              <span data-i18n="q2">Is firmware flashing reversible? Can it brick my speaker?</span>
+              <span>Can I restore stock firmware? What about flashing safety?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner" data-i18n="a2">
-              Yes, 100% reversible. The 32 KiB Boot ROM is mask-ROM in silicon and cannot be overwritten. MiMute locks flashing until your verified 2-pass stock backup is saved, never touches factory VRAM, and includes a 1-click Recovery tab.
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
+              The Actions ATS2819 chip includes a 32 KiB silicon mask Boot ROM for hardware Boot ROM recovery, and MiMute locks flashing until your verified 2-pass stock backup is saved and never touches factory VRAM. As with any low-level flash write, keep the USB-C cable and power steady during the ~10 s write and only flash supported MDZ-36-DB hardware revisions.
             </div></div></div>
           </div>
 
           <div class="faq-item">
             <button class="faq-q">
-              <span data-i18n="q3">Which firmware versions and flash chips are supported?</span>
+              <span>Which firmware versions and flash chips are supported?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner" data-i18n="a3">
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
               Verified on Xiaomi MDZ-36-DB units running firmware v0.28, v0.34, and v0.36 with MD25D80, BY25D80, and other 1 MiB SPI NOR chips listed in nor_id.bin. Do not flash other speaker models such as MDZ-38-DB.
             </div></div></div>
           </div>
 
           <div class="faq-item">
             <button class="faq-q">
-              <span data-i18n="q4">Do I need to reinstall manually when a new version comes out?</span>
+              <span>Do I need to reinstall manually when a new version comes out?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner" data-i18n="a4">
+            <div class="faq-a-wrap"><div class="faq-a"><div class="faq-a-inner">
               No - starting from v1.1.3, MiMute checks GitHub Releases automatically, verifies SHA256SUMS.txt, and installs updates in place on both macOS and Windows.
             </div></div></div>
           </div>
@@ -1241,19 +312,19 @@
         <aside class="support-card spotlight-card reveal" style="--d:140ms" id="community">
           <div class="support-hdr">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#F5D08A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l2.65 5.36 5.92.86-4.28 4.18 1.01 5.9L12 16.72 6.7 19.5l1.01-5.9-4.28-4.18 5.92-.86L12 3.2z"/></svg>
-            <span data-i18n="sup_title">Like MiMute? Give it a Star!</span>
+            <span>Support on GitHub</span>
           </div>
-          <p data-i18n="sup_desc">
-            MiMute is 100% free, open-source (MIT), with zero ads or telemetry. Starring the repository on GitHub is the best way to support the project and help other MDZ-36-DB owners find it.
+          <p>
+            MiMute is 100% free, open-source (MIT), with zero ads or telemetry. Supporting the repository with a star on GitHub helps other MDZ-36-DB owners discover the project.
           </p>
           <div class="support-links">
             <a href="https://github.com/mikemaz-dev/MiMute" target="_blank" rel="noopener noreferrer" class="support-btn-full">
-              <span data-i18n="sup_star">★ Support on GitHub</span>
-              <span class="star-count" data-gh-stars>5</span>
+              <span>★ Support on GitHub</span>
+              <span class="star-count" data-gh-stars>7</span>
             </a>
-            <a href="https://4pda.to/forum/index.php?showtopic=1015999" target="_blank" rel="noopener noreferrer" class="support-btn-full" data-i18n="sup_4pda">Community Thread on 4PDA ↗</a>
+            <a href="https://4pda.to/forum/index.php?showtopic=1015999" target="_blank" rel="noopener noreferrer" class="support-btn-full">Community Thread on 4PDA ↗</a>
           </div>
-          <div class="support-note" data-i18n="sup_note">
+          <div class="support-note">
             Found a bug or have a theme idea? Open an Issue on GitHub anytime.
           </div>
         </aside>
@@ -1263,8 +334,9 @@
 
   <footer>
     <div class="container foot-row">
-      <div>© 2026 MiMute Open Source Project (MIT). Not affiliated with Xiaomi. Special thanks to <strong>alexhr (4PDA)</strong>.</div>
+      <div>© 2026-2027 MiMute Open Source Project (MIT). Not affiliated with Xiaomi. Special thanks to <strong>alexhr (4PDA)</strong>.</div>
       <div class="foot-links">
+        <a href="ru/" hreflang="ru" lang="ru">Русский</a>
         <a href="https://github.com/mikemaz-dev/MiMute/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
         <a href="https://github.com/mikemaz-dev/MiMute" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://github.com/mikemaz-dev/MiMute/issues" target="_blank" rel="noopener noreferrer">Issues</a>
@@ -1277,524 +349,6 @@
     <img id="lightbox-img" src="" alt="Enlarged preview" />
   </div>
 
-  <script>
-    const I18N = {
-      en: {
-        nav_features: "Features", nav_preview: "Preview", nav_faq: "FAQ", nav_star: "Community", nav_star_btn: "Support on GitHub",
-        hero_pill: "v1.2.0 Holiday Release →",
-        hero_h1: "Silence the shouts.<br/>Keep the sound.",
-        hero_lead: "Tune your Xiaomi MDZ-36-DB (16W) over USB-C without disassembly. Customize all 36 sound slots, apply 8 voice themes, shape DSP EQ, and extend auto-off to 120 minutes.",
-        cta_mac: "Download for macOS", cta_win: "Windows .exe",
-        audio_lbl: "Live Audio Preview",
-        f1_title: "36-Slot Sound Studio & Themes",
-        f1_desc: "Replace any of the 36 TTS_RC.LIB slots (Power On, TWS Left/Right, EQ, battery %) with silence, quieter stock prompts, 8 built-in themes, or custom ZIP packs.",
-        f2_title: "DSP Equalizer & Volume Limiter",
-        f2_desc: "Shape Normal and Deep Bass modes with live curve previews and safe gain-only bands, cap max volume cleanly, rename Bluetooth, and extend auto-off to 120 min.",
-        f3_title: "OTA Auto-Updates & Safe Recovery",
-        f3_desc: "Verified 2-pass stock backup (MD25D80 / BY25D80, FW v0.28 / v0.34 / v0.36), hardware-cache flash verification, 1-click Recovery, and SHA-256 in-app updates.",
-        prev_eyebrow: "PREVIEW", prev_title: "Take a look",
-        tab_overview: "Overview", tab_sound: "Sound & Themes", tab_eq: "DSP EQ & Limiter", tab_inspector: "Inspector",
-        faq_title: "Questions & answers",
-        q1: "How does it work without disassembly?",
-        a1: "Hold Volume Down (−) on the powered-off speaker while plugging USB-C into your Mac or Windows PC. The Actions ATS2819 chip enters its built-in silicon Boot ROM (ADFU 10d6:10d6), allowing MiMute to read a 2-pass backup and flash verified images safely over USB.",
-        q2: "Is firmware flashing reversible? Can it brick my speaker?",
-        a2: "Yes, 100% reversible. The 32 KiB Boot ROM is mask-ROM in silicon and cannot be overwritten. MiMute locks flashing until your verified 2-pass stock backup is saved, never touches factory VRAM, and includes a 1-click Recovery tab.",
-        q3: "Which firmware versions and flash chips are supported?",
-        a3: "Verified on Xiaomi MDZ-36-DB units running firmware v0.28, v0.34, and v0.36 with MD25D80, BY25D80, and other 1 MiB SPI NOR chips listed in nor_id.bin. Do not flash other speaker models such as MDZ-38-DB.",
-        q4: "Do I need to reinstall manually when a new version comes out?",
-        a4: "No - starting from v1.1.3, MiMute checks GitHub Releases automatically, verifies SHA256SUMS.txt, and installs updates in place on both macOS and Windows.",
-        sup_title: "Support on GitHub",
-        sup_desc: "MiMute is 100% free, open-source (MIT), with zero ads or telemetry. Supporting the repository with a star on GitHub helps other MDZ-36-DB owners discover the project.",
-        sup_star: "★ Support on GitHub", sup_4pda: "Community Thread on 4PDA ↗",
-        sup_note: "Found a bug or have a theme idea? Open an Issue on GitHub anytime."
-      },
-      ru: {
-        nav_features: "Возможности", nav_preview: "Скриншоты", nav_faq: "Вопросы", nav_star: "Сообщество", nav_star_btn: "Поддержать на GitHub",
-        hero_pill: "Новогодний релиз v1.2.0 →",
-        hero_h1: "Тихая колонка.<br/>Чистый звук.",
-        hero_lead: "Настройте Xiaomi MDZ-36-DB (16W) по USB-C без разборки. Редактор всех 36 звуковых слотов, 8 готовых тем, DSP-эквалайзер, лимитер и автовыключение до 120 минут.",
-        cta_mac: "Скачать для macOS", cta_win: "Скачать Windows .exe",
-        audio_lbl: "Прослушать пресеты",
-        f1_title: "36 звуковых слотов и 8 тем",
-        f1_desc: "Замените любой из 36 слотов TTS_RC.LIB (включение, TWS Left/Right, EQ, проценты батареи) на тишину, тихий родной звук, 8 тем или свой ZIP-архив.",
-        f2_title: "DSP-эквалайзер и лимитер",
-        f2_desc: "Тонкая настройка Normal и Deep Bass с графиком АЧХ, плавный потолок громкости, смена имени Bluetooth и таймеры автовыключения до 120 мин.",
-        f3_title: "OTA-обновления и безопасный откат",
-        f3_desc: "2-проходный бэкап с SHA-256 (MD25D80 / BY25D80, прошивки v0.28 / v0.34 / v0.36), аппаратная верификация записи, откат в 1 клик и автообновление внутри приложения.",
-        prev_eyebrow: "ИНТЕРФЕЙС", prev_title: "Взгляните поближе",
-        tab_overview: "Обзор", tab_sound: "Звук и темы", tab_eq: "DSP EQ и лимитер", tab_inspector: "Инспектор",
-        faq_title: "Частые вопросы",
-        q1: "Как это работает без разборки колонки?",
-        a1: "На выключенной колонке зажмите кнопку «−» и подключите USB-C к Mac или Windows. Чип Actions ATS2819 входит в встроенный Boot ROM (ADFU 10d6:10d6), после чего MiMute безопасно снимает 2-проходный бэкап и прошивает образ по USB.",
-        q2: "Можно ли откатиться назад? Есть риск превратить колонку в кирпич?",
-        a2: "Откат доступен всегда на 100%. Загрузчик Boot ROM (32 КБ) прошит в кремнии и не перезаписывается. MiMute не даёт шить без проверенного бэкапа, не трогает заводскую VRAM и включает вкладку «Откат» в 1 клик.",
-        q3: "Какие версии прошивок и флеш-памяти поддерживаются?",
-        a3: "Проверено на Xiaomi MDZ-36-DB с прошивками v0.28, v0.34 и v0.36 и чипами MD25D80, BY25D80 (и всеми 1 MiB SPI NOR из nor_id.bin). Не используйте MiMute для других моделей вроде MDZ-38-DB.",
-        q4: "Нужно ли переустанавливать программу при выходе новых версий?",
-        a4: "Нет - начиная с v1.1.3 MiMute сама проверяет релизы на GitHub, сверяет SHA256SUMS.txt и обновляется прямо внутри приложения на macOS и Windows.",
-        sup_title: "Поддержать проект на GitHub",
-        sup_desc: "MiMute полностью бесплатна, с открытым исходным кодом (MIT), без рекламы и телеметрии. Ваша звезда на GitHub - лучшая поддержка проекта, она помогает другим владельцам MDZ-36-DB найти утилиту.",
-        sup_star: "★ Поддержать на GitHub", sup_4pda: "Тема на 4PDA ↗",
-        sup_note: "Нашли баг или есть идея для новой темы? Пишите в GitHub Issues."
-      }
-    };
-
-    let lang = (navigator.language || "en").toLowerCase().startsWith("ru") ? "ru" : "en";
-    const btnLang = document.getElementById("btn-lang");
-    function applyLang() {
-      document.documentElement.lang = lang;
-      btnLang.textContent = lang === "en" ? "RU" : "EN";
-      document.querySelectorAll("[data-i18n]").forEach(el => {
-        const key = el.getAttribute("data-i18n");
-        if (I18N[lang][key]) el.innerHTML = I18N[lang][key];
-      });
-      const activeTab = document.querySelector(".v-tab.active");
-      if (activeTab) {
-        const nextImg = activeTab.getAttribute("data-img-" + lang);
-        if (nextImg) document.getElementById("stage-img").src = nextImg;
-        document.getElementById("stage-caption").textContent = activeTab.getAttribute("data-cap-" + lang);
-        if (typeof moveTabIndicator === "function") moveTabIndicator(activeTab);
-      }
-    }
-    btnLang.addEventListener("click", () => { lang = lang === "en" ? "ru" : "en"; applyLang(); });
-
-    // Live GitHub star count (cached 15 min in sessionStorage, graceful fallback)
-    (function loadGitHubStars() {
-      const CACHE_KEY = "mimute_gh_stars_v1";
-      const render = (n) => {
-        if (typeof n !== "number" || !isFinite(n)) return;
-        document.querySelectorAll("[data-gh-stars]").forEach(el => { el.textContent = String(n); });
-      };
-      try {
-        const raw = sessionStorage.getItem(CACHE_KEY);
-        if (raw) {
-          const obj = JSON.parse(raw);
-          if (obj && Date.now() - obj.ts < 900000) { render(obj.n); return; }
-        }
-      } catch (_) {}
-      fetch("https://api.github.com/repos/mikemaz-dev/MiMute")
-        .then(r => r.ok ? r.json() : null)
-        .then(d => {
-          if (d && typeof d.stargazers_count === "number") {
-            render(d.stargazers_count);
-            try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ n: d.stargazers_count, ts: Date.now() })); } catch (_) {}
-          }
-        })
-        .catch(() => {});
-    })();
-
-    // Live Audio Preview Bar + Acoustic Speaker Rings
-    const ICON_PLAY = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8a.75.75 0 0 1 1.14-.64l8.1 5.2a.75.75 0 0 1 0 1.28l-8.1 5.2A.75.75 0 0 1 4.5 13.2V2.8z"/></svg>';
-    const ICON_STOP = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.2" y="3.2" width="9.6" height="9.6" rx="2.1"/></svg>';
-    const audio = new Audio();
-    const bar = document.getElementById("audio-bar");
-    const heroVisual = document.getElementById("hero-visual");
-    const playBtn = document.getElementById("hero-play");
-    let currentSrc = "audio/soft_jbl_21db.mp3";
-    function stopAudio() {
-      audio.pause();
-      audio.currentTime = 0;
-      bar.classList.remove("playing");
-      if (heroVisual) heroVisual.classList.remove("audio-playing");
-      playBtn.innerHTML = ICON_PLAY;
-    }
-    function playCurrent() {
-      if (!audio.paused && audio.src.endsWith(currentSrc)) { stopAudio(); return; }
-      audio.src = currentSrc;
-      audio.play().then(() => {
-        bar.classList.add("playing");
-        if (heroVisual) heroVisual.classList.add("audio-playing");
-        playBtn.innerHTML = ICON_STOP;
-      }).catch(() => {});
-    }
-    audio.addEventListener("ended", stopAudio);
-    playBtn.addEventListener("click", playCurrent);
-    document.querySelectorAll(".clip-chip").forEach(ch => {
-      ch.addEventListener("click", () => {
-        document.querySelectorAll(".clip-chip").forEach(c => c.classList.remove("active"));
-        ch.classList.add("active");
-        currentSrc = ch.dataset.src;
-        document.getElementById("audio-title").textContent = ch.dataset.title;
-        document.getElementById("audio-sub").textContent = ch.dataset.sub;
-        stopAudio();
-        playCurrent();
-      });
-    });
-
-    // Vertical Preview Tabs with Sliding Active Pill + Smooth Screenshot Morph + Lightbox
-    const stageImg = document.getElementById("stage-img");
-    const stageCap = document.getElementById("stage-caption");
-    const tabIndicator = document.getElementById("v-tab-indicator");
-    function moveTabIndicator(tab) {
-      if (!tab || !tabIndicator) return;
-      tabIndicator.style.transform = `translateY(${tab.offsetTop}px)`;
-      tabIndicator.style.height = `${tab.offsetHeight}px`;
-    }
-    let switchTimer = null;
-    document.querySelectorAll(".v-tab").forEach(tab => {
-      tab.addEventListener("click", () => {
-        document.querySelectorAll(".v-tab").forEach(t => t.classList.remove("active"));
-        tab.classList.add("active");
-        moveTabIndicator(tab);
-        stageImg.classList.add("switching");
-        stageCap.style.opacity = "0.35";
-        clearTimeout(switchTimer);
-        switchTimer = setTimeout(() => {
-          stageImg.src = tab.getAttribute("data-img-" + lang) || tab.getAttribute("data-img-en");
-          stageCap.textContent = tab.getAttribute("data-cap-" + lang);
-          requestAnimationFrame(() => {
-            stageImg.classList.remove("switching");
-            stageCap.style.opacity = "1";
-          });
-        }, 160);
-      });
-    });
-    window.addEventListener("resize", () => moveTabIndicator(document.querySelector(".v-tab.active")));
-    requestAnimationFrame(() => moveTabIndicator(document.querySelector(".v-tab.active")));
-
-    const lb = document.getElementById("lightbox");
-    const lbImg = document.getElementById("lightbox-img");
-    stageImg.addEventListener("click", () => { lbImg.src = stageImg.src; lb.classList.add("open"); });
-    lb.addEventListener("click", () => lb.classList.remove("open"));
-
-    // Smooth CSS Grid FAQ Accordion
-    document.querySelectorAll(".faq-q").forEach(btn => {
-      btn.addEventListener("click", () => {
-        btn.parentElement.classList.toggle("open");
-      });
-    });
-
-    // Cinematic Section & Card Scroll Reveals + Active Nav Highlight + Top Aurora Progress Bar
-    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const revealEls = document.querySelectorAll(".reveal, .section-seam");
-    if (reducedMotion || !("IntersectionObserver" in window)) {
-      revealEls.forEach(el => el.classList.add("in-view"));
-    } else {
-      const revealObs = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in-view");
-            revealObs.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.12, rootMargin: "0px 0px -48px 0px" });
-      revealEls.forEach(el => revealObs.observe(el));
-    }
-
-    const scrollBar = document.getElementById("scroll-progress");
-    const navMap = Array.from(document.querySelectorAll(".nav-links a[data-section]")).map(a => ({
-      id: a.getAttribute("data-section"),
-      link: a,
-      el: document.getElementById(a.getAttribute("data-section")),
-    })).filter(item => item.el);
-
-    let preferredBottomId = "faq";
-    let lockedNavId = null;
-    let lockNavUntil = 0;
-
-    function setActiveNav(id) {
-      navMap.forEach(item => item.link.classList.toggle("active", item.id === id));
-    }
-
-    navMap.forEach(item => {
-      item.link.addEventListener("click", () => {
-        if (item.id === "faq" || item.id === "community") preferredBottomId = item.id;
-        lockedNavId = item.id;
-        lockNavUntil = Date.now() + 700;
-        setActiveNav(item.id);
-      });
-    });
-
-    function updateScrollFX() {
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const pct = Math.max(0, Math.min(1, window.scrollY / maxScroll));
-      if (scrollBar) scrollBar.style.transform = `scaleX(${pct.toFixed(4)})`;
-
-      if (lockedNavId && Date.now() < lockNavUntil) {
-        setActiveNav(lockedNavId);
-        return;
-      }
-      lockedNavId = null;
-
-      if (window.scrollY < 120) {
-        setActiveNav(null);
-        return;
-      }
-
-      // Near page bottom, FAQ and Community sit side-by-side in the bottom band
-      const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 48;
-      if (atBottom) {
-        const hashId = (window.location.hash || "").slice(1);
-        const bottomId = (hashId === "community" || hashId === "faq") ? hashId : preferredBottomId;
-        setActiveNav(bottomId);
-        return;
-      }
-
-      const probeY = window.scrollY + window.innerHeight * 0.45;
-      let activeId = null;
-      for (const item of navMap) {
-        if (item.id === "community") continue;
-        const top = item.el.getBoundingClientRect().top + window.scrollY;
-        if (probeY >= top) activeId = item.id;
-      }
-      setActiveNav(activeId);
-    }
-    window.addEventListener("scroll", updateScrollFX, { passive: true });
-    window.addEventListener("hashchange", () => {
-      const hashId = (window.location.hash || "").slice(1);
-      if (hashId === "faq" || hashId === "community") preferredBottomId = hashId;
-      updateScrollFX();
-    });
-    updateScrollFX();
-
-    // Interactive Cursor Spotlight on Glass Cards
-    document.querySelectorAll(".spotlight-card").forEach(card => {
-      card.addEventListener("pointermove", (e) => {
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty("--mx", `${(e.clientX - rect.left).toFixed(1)}px`);
-        card.style.setProperty("--my", `${(e.clientY - rect.top).toFixed(1)}px`);
-      }, { passive: true });
-    });
-
-    // Silky Damped 3D Tilt & Dynamic Backlight on Hero Speaker + Preview Frame
-    function attachSmoothTilt(el, maxDeg, trackGlow) {
-      if (!el || reducedMotion) return;
-      let tx = 0, ty = 0, cx = 0, cy = 0;
-      let gx = 50, gy = 50, cgx = 50, cgy = 50;
-      let running = false;
-      function step() {
-        cx += (tx - cx) * 0.085;
-        cy += (ty - cy) * 0.085;
-        if (trackGlow) {
-          cgx += (gx - cgx) * 0.085;
-          cgy += (gy - cgy) * 0.085;
-          el.style.setProperty("--gx", `${cgx.toFixed(2)}%`);
-          el.style.setProperty("--gy", `${cgy.toFixed(2)}%`);
-        }
-        el.style.transform = `rotateX(${cx.toFixed(3)}deg) rotateY(${cy.toFixed(3)}deg)`;
-        if (Math.abs(tx - cx) > 0.015 || Math.abs(ty - cy) > 0.015 || (trackGlow && (Math.abs(gx - cgx) > 0.1 || Math.abs(gy - cgy) > 0.1))) {
-          requestAnimationFrame(step);
-        } else {
-          if (tx === 0 && ty === 0) el.style.transform = "";
-          running = false;
-        }
-      }
-      el.addEventListener("pointermove", (e) => {
-        const r = el.getBoundingClientRect();
-        const nx = (e.clientX - r.left) / r.width - 0.5;
-        const ny = (e.clientY - r.top) / r.height - 0.5;
-        ty = nx * maxDeg * 2;
-        tx = -ny * maxDeg * 2;
-        if (trackGlow) {
-          gx = 50 + nx * 28;
-          gy = 50 + ny * 24;
-        }
-        if (!running) { running = true; requestAnimationFrame(step); }
-      }, { passive: true });
-      el.addEventListener("pointerleave", () => {
-        tx = 0; ty = 0; gx = 50; gy = 50;
-        if (!running) { running = true; requestAnimationFrame(step); }
-      });
-    }
-    attachSmoothTilt(document.getElementById("speaker-frame"), 4.2, true);
-    attachSmoothTilt(document.getElementById("stage-wrap"), 2.0, false);
-
-    // Automatic Seasonal Interactive Physics Garland + Subtle Winter Snow (Dec 20 - Jan 14)
-    const now = new Date();
-    const isWinter = (now.getMonth() === 11 && now.getDate() >= 20) || (now.getMonth() === 0 && now.getDate() <= 14);
-    const winterOn = isWinter;
-    const canvas = document.getElementById("snow-canvas");
-    const ctx = canvas.getContext("2d");
-    const gCanvas = document.getElementById("garland-canvas");
-    const gCtx = gCanvas.getContext("2d");
-
-    const flakes = Array.from({ length: 28 }, (_, i) => ({
-      x: Math.random(), y: Math.random(), r: 1 + Math.random() * 1.6,
-      vy: 0.0004 + Math.random() * 0.0007, ph: i * 0.7, a: 0.14 + Math.random() * 0.25
-    }));
-
-    // Spring-pendulum garland nodes matching the desktop app's warm champagne / lavender / frost palette
-    const gPalette = [
-      [245, 208, 138], // warm champagne
-      [196, 181, 253], // soft lavender
-      [224, 242, 254], // frost white
-    ];
-    let gBulbs = [];
-    let gSpans = [];
-    const GARLAND_H = 58;
-
-    function buildGarland() {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = window.innerWidth;
-      gCanvas.width = Math.floor(w * dpr);
-      gCanvas.height = Math.floor(GARLAND_H * dpr);
-      gCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      gBulbs = [];
-      gSpans = [];
-      const spanCount = Math.max(5, Math.round(w / 172));
-      const segW = w / spanCount;
-      let idx = 0;
-      for (let s = 0; s < spanCount; s++) {
-        const x0 = s * segW;
-        const x1 = (s + 1) * segW;
-        const xm = (x0 + x1) * 0.5;
-        const sag = s % 2 === 0 ? 19.0 : 14.5;
-        const spanBulbs = [];
-        for (const u of [0.16, 0.38, 0.62, 0.84]) {
-          const mu = 1 - u;
-          const rx = mu * mu * x0 + 2 * mu * u * xm + u * u * x1;
-          const ry = mu * mu * 1.5 + 2 * mu * u * sag + u * u * 1.5;
-          const b = {
-            rx, ry,
-            dx: 0, dy: 0,
-            vx: 0, vy: 0,
-            ang: 0, vang: 0,
-            col: gPalette[idx % gPalette.length],
-            phase: idx * 0.85,
-          };
-          gBulbs.push(b);
-          spanBulbs.push(b);
-          idx++;
-        }
-        gSpans.push({ x0, x1, xm, sag, bulbs: spanBulbs });
-      }
-    }
-
-    let lastMouseX = null, lastMouseY = null;
-    window.addEventListener("mousemove", (e) => {
-      const mx = e.clientX;
-      const my = e.clientY;
-      const mvx = lastMouseX !== null ? Math.max(-28, Math.min(28, mx - lastMouseX)) : 0;
-      const mvy = lastMouseY !== null ? Math.max(-18, Math.min(18, my - lastMouseY)) : 0;
-      lastMouseX = mx;
-      lastMouseY = my;
-      if (!winterOn || my > 82) return;
-      for (const b of gBulbs) {
-        const bx = b.rx + b.dx;
-        const by = b.ry + b.dy + 4;
-        const dist = Math.hypot(mx - bx, my - by);
-        if (dist < 62) {
-          const falloff = 1 - dist / 62;
-          const f = falloff * falloff;
-          b.vx += mvx * 0.14 * f;
-          b.vy += (mvy * 0.10 + Math.abs(mvx) * 0.03) * f;
-          b.vang += mvx * 0.022 * f;
-        }
-      }
-    }, { passive: true });
-
-    document.body.classList.toggle("no-winter", !winterOn);
-    function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      buildGarland();
-    }
-    window.addEventListener("resize", resizeCanvas);
-    resizeCanvas();
-
-    let t = 0;
-    function tickWinter() {
-      if (winterOn) {
-        t += 0.022;
-        // 1. Snowflakes
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        for (const f of flakes) {
-          f.y += f.vy;
-          if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
-          const px = f.x * canvas.width + Math.sin(t * 0.7 + f.ph) * 12;
-          const py = f.y * canvas.height;
-          ctx.fillStyle = `rgba(235, 240, 255, ${f.a})`;
-          ctx.beginPath();
-          ctx.arc(px, py, f.r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // 2. Interactive Spring-Pendulum Fairy-Light Garland
-        gCtx.clearRect(0, 0, window.innerWidth, GARLAND_H);
-
-        // Couple neighboring bulbs along the strand for natural wave propagation
-        for (let i = 0; i < gBulbs.length; i++) {
-          const b = gBulbs[i];
-          if (i > 0) {
-            const prev = gBulbs[i - 1];
-            b.vx += (prev.dx - b.dx) * 0.012;
-            b.vy += (prev.dy - b.dy) * 0.012;
-          }
-          if (i < gBulbs.length - 1) {
-            const next = gBulbs[i + 1];
-            b.vx += (next.dx - b.dx) * 0.012;
-            b.vy += (next.dy - b.dy) * 0.012;
-          }
-          // Restoring spring + damping
-          b.vx = (b.vx - b.dx * 0.065) * 0.90;
-          b.vy = (b.vy - b.dy * 0.075) * 0.89;
-          b.dx = Math.max(-18, Math.min(18, b.dx + b.vx));
-          b.dy = Math.max(-10, Math.min(16, b.dy + b.vy));
-          b.vang = (b.vang - b.ang * 0.085) * 0.91;
-          b.ang = Math.max(-0.65, Math.min(0.65, b.ang + b.vang));
-        }
-
-        // Draw dynamic sagging wire following bulb displacement
-        gCtx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-        gCtx.lineWidth = 1.1;
-        gCtx.beginPath();
-        for (const sp of gSpans) {
-          let avgDx = 0, avgDy = 0;
-          for (const b of sp.bulbs) { avgDx += b.dx; avgDy += b.dy; }
-          avgDx /= sp.bulbs.length;
-          avgDy /= sp.bulbs.length;
-          gCtx.moveTo(sp.x0, 1.5);
-          gCtx.quadraticCurveTo(sp.xm + avgDx * 1.15, sp.sag + avgDy * 1.25, sp.x1, 1.5);
-        }
-        gCtx.stroke();
-
-        // Draw glowing bulbs hanging from the strand
-        for (const b of gBulbs) {
-          const wx = b.rx + b.dx;
-          const wy = b.ry + b.dy;
-          const stemLen = 4.2;
-          const bx = wx + Math.sin(b.ang) * stemLen;
-          const by = wy + Math.cos(b.ang) * stemLen;
-          const tw = 0.68 + 0.32 * Math.sin(t * 1.35 + b.phase);
-          const [r, g, bl] = b.col;
-
-          // Tiny dark socket cap + hanging cord
-          gCtx.strokeStyle = "rgba(255, 255, 255, 0.26)";
-          gCtx.lineWidth = 1.0;
-          gCtx.beginPath();
-          gCtx.moveTo(wx, wy);
-          gCtx.lineTo(bx, by);
-          gCtx.stroke();
-
-          // Lush warm radial bokeh halo (just like the desktop app)
-          const haloR = 12.5 + 3.2 * tw;
-          const grad = gCtx.createRadialGradient(bx, by, 0, bx, by, haloR);
-          grad.addColorStop(0.0, `rgba(${r}, ${g}, ${bl}, ${(0.58 * tw).toFixed(3)})`);
-          grad.addColorStop(0.45, `rgba(${r}, ${g}, ${bl}, ${(0.18 * tw).toFixed(3)})`);
-          grad.addColorStop(1.0, `rgba(${r}, ${g}, ${bl}, 0)`);
-          gCtx.fillStyle = grad;
-          gCtx.beginPath();
-          gCtx.arc(bx, by, haloR, 0, Math.PI * 2);
-          gCtx.fill();
-
-          // Bright filament core
-          gCtx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${(0.95 * tw).toFixed(3)})`;
-          gCtx.beginPath();
-          gCtx.arc(bx, by, 2.6, 0, Math.PI * 2);
-          gCtx.fill();
-
-          // Crisp hot center speck
-          gCtx.fillStyle = `rgba(255, 255, 255, ${(0.75 * tw).toFixed(3)})`;
-          gCtx.beginPath();
-          gCtx.arc(bx, by, 1.05, 0, Math.PI * 2);
-          gCtx.fill();
-        }
-      }
-      requestAnimationFrame(tickWinter);
-    }
-    applyLang();
-    tickWinter();
-  </script>
+  <script src="app.js" defer></script>
 </body>
 </html>

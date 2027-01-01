@@ -1,6 +1,6 @@
 # MiMute
 
-> Cross-platform desktop firmware & acoustic tuning studio for the Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB / QBH4195GL) over USB-C - zero disassembly, zero soldering, zero brick risk.
+> Cross-platform desktop firmware & acoustic tuning studio for the Xiaomi Mi Portable Bluetooth Speaker 16W (MDZ-36-DB / QBH4195GL) over USB-C - no disassembly, no soldering, with hardware Boot ROM recovery.
 
 ## Summary
 MiMute is an open-source (MIT) macOS and Windows desktop application built with Python, PySide6, and a native macOS C IOKit USB bridge. It connects directly to the Actions Semiconductor ATS2819 / US281B Boot ROM over USB-C (ADFU `10d6:10d6`, plus automatic USB Storage `10d6:1101` to ADFU switch) to safely back up, customize, and flash firmware on the Xiaomi Mi Portable Bluetooth Speaker 16W (`MDZ-36-DB`).
@@ -13,8 +13,9 @@ MiMute is an open-source (MIT) macOS and Windows desktop application built with 
 - **Safety & Recovery**: Hard-locked flashing until a 2-pass SHA-256 verified stock backup exists (with automatic stock backup protection), read-only dry-run preflight, hardware-cache acceptance verification with eFuse scrambling, and 1-click factory restore via mask-ROM ADFU.
 
 ## Links
-- Homepage: https://mikemaz-dev.github.io/MiMute/
-- Support: https://mikemaz-dev.github.io/MiMute/#support
+- Homepage (EN): https://mikemaz-dev.github.io/MiMute/
+- Homepage (RU): https://mikemaz-dev.github.io/MiMute/ru/
+- Support: https://mikemaz-dev.github.io/MiMute/#community
 - GitHub Repository: https://github.com/mikemaz-dev/MiMute
 - Latest Releases (macOS Apple Silicon `.dmg` & Windows x64 `.exe`): https://github.com/mikemaz-dev/MiMute/releases/latest
 
